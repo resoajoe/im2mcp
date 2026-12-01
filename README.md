@@ -45,7 +45,7 @@ Anything with an MCP endpoint could have a conversation address.
 
 ```bash
 # 1. Clone
-git clone https://github.com/YOUR-USERNAME/im2mcp.git
+git clone https://github.com/resoajoe/im2mcp.git
 cd im2mcp
 
 # 2. Install dependencies
@@ -200,7 +200,7 @@ widget playground. Host it on GitHub Pages:
 
 1. Push the repository to GitHub.
 2. Go to **Settings → Pages → Source**: branch `main`, folder `/docs`.
-3. Your site is live at `https://YOUR-USERNAME.github.io/im2mcp/`.
+3. Your site is live at `https://resoajoe.github.io/im2mcp/`.
 
 Preview locally:
 
