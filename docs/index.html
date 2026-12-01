@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>im2mcp — Chat with anything.</title>
+<meta name="description" content="im2mcp connects the im: internet standard to MCP, giving anything with a tool endpoint a conversation address.">
+<style>
+/* ── Tokens ──────────────────────────────────────────────────────────── */
+:root {
+  --bg:       #ffffff;
+  --fg:       #111111;
+  --muted:    #555555;
+  --faint:    #888888;
+  --border:   #e0e0e0;
+  --surface:  #f7f7f7;
+  --code-bg:  #f4f4f4;
+  --accent:   #111111;
+  --accent-fg:#ffffff;
+  --radius:   8px;
+  --mono:     ui-monospace, 'Cascadia Code', 'Fira Mono', monospace;
+  --font:     system-ui, -apple-system, sans-serif;
+  --max:      780px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:      #0e0e0e;
+    --fg:      #f0f0f0;
+    --muted:   #aaaaaa;
+    --faint:   #666666;
+    --border:  #2a2a2a;
+    --surface: #161616;
+    --code-bg: #1c1c1c;
+    --accent:  #f0f0f0;
+    --accent-fg:#111111;
+  }
+}
+
+/* ── Reset ───────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 1.65;
+  font-size: 1rem;
+}
+
+/* ── Layout ──────────────────────────────────────────────────────────── */
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+
+/* ── Nav ─────────────────────────────────────────────────────────────── */
+nav {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  z-index: 10;
+  padding: 0 24px;
+}
+.nav-inner {
+  max-width: var(--max);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 52px;
+}
+.nav-logo {
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  text-decoration: none;
+}
+.nav-links {
+  display: flex;
+  gap: 20px;
+  margin-left: auto;
+  list-style: none;
+}
+.nav-links a {
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+.nav-links a:hover { color: var(--fg); }
+
+/* ── Hero ────────────────────────────────────────────────────────────── */
+.hero {
+  padding: 80px 24px 64px;
+  text-align: center;
+}
+.hero h1 {
+  font-size: clamp(2rem, 6vw, 3.2rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin-bottom: 16px;
+}
+.hero h1 em { font-style: normal; color: var(--faint); }
+.hero p {
+  font-size: 1.1rem;
+  color: var(--muted);
+  max-width: 540px;
+  margin: 0 auto 32px;
+}
+.hero-flow {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin-bottom: 36px;
+}
+.hero-flow .addr {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--fg);
+  background: var(--code-bg);
+  padding: 6px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.hero-flow .arrow { color: var(--faint); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 10px 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  text-decoration: none;
+  transition: opacity 0.15s;
+}
+.btn:hover { opacity: 0.8; }
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+}
+.btn-secondary {
+  background: transparent;
+  color: var(--fg);
+}
+.hero-ctas { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* ── Sections ────────────────────────────────────────────────────────── */
+section {
+  padding: 64px 24px;
+  border-top: 1px solid var(--border);
+}
+section h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 16px;
+}
+section h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 24px 0 8px;
+}
+section p, section li {
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+section ul { padding-left: 20px; }
+section a { color: var(--fg); }
+
+/* ── Concept table ───────────────────────────────────────────────────── */
+.concept-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  margin-top: 20px;
+}
+.concept-table th, .concept-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--mono);
+}
+.concept-table th {
+  font-family: var(--font);
+  font-weight: 600;
+  color: var(--fg);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.concept-table td { color: var(--muted); }
+.concept-table td:first-child { color: var(--fg); }
+
+/* ── Code blocks ─────────────────────────────────────────────────────── */
+pre {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.6;
+  margin: 12px 0;
+  color: var(--fg);
+}
+code { font-family: var(--mono); font-size: 0.88em; }
+p code, li code {
+  background: var(--code-bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+
+/* ── Tabs (integration) ──────────────────────────────────────────────── */
+.tabs { display: flex; gap: 2px; margin-bottom: -1px; }
+.tab-btn {
+  font-family: var(--font);
+  font-size: 0.82rem;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.tab-btn.active {
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 600;
+  border-bottom: 1px solid var(--bg);
+}
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+.tab-wrap {
+  border: 1px solid var(--border);
+  border-radius: 0 var(--radius) var(--radius) var(--radius);
+  overflow: hidden;
+}
+.tab-wrap pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+
+/* ── Playground ──────────────────────────────────────────────────────── */
+.playground-grid {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 24px;
+  align-items: start;
+  margin-top: 24px;
+}
+@media (max-width: 640px) {
+  .playground-grid { grid-template-columns: 1fr; }
+}
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.field label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 5px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.field input, .field select {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--fg);
+  outline: none;
+}
+.field input:focus, .field select:focus { border-color: var(--accent); }
+.field.color-row { display: flex; align-items: center; gap: 8px; }
+.field.color-row input[type=color] {
+  width: 36px;
+  height: 32px;
+  padding: 2px;
+  cursor: pointer;
+}
+.field.color-row input[type=text] { flex: 1; }
+.apply-btn {
+  width: 100%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: 1px solid var(--accent);
+  font-family: var(--font);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 9px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.apply-btn:hover { opacity: 0.85; }
+
+.widget-frame {
+  height: 460px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+/* ── Callout ─────────────────────────────────────────────────────────── */
+.callout {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 16px 0;
+}
+.callout strong { color: var(--fg); }
+
+/* ── Footer ──────────────────────────────────────────────────────────── */
+footer {
+  border-top: 1px solid var(--border);
+  padding: 32px 24px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--faint);
+}
+footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- ── Nav ─────────────────────────────────────────────────────────── -->
+<nav>
+  <div class="nav-inner">
+    <a class="nav-logo" href="#">im2mcp</a>
+    <ul class="nav-links">
+      <li><a href="#concept">Concept</a></li>
+      <li><a href="#quickstart">Quick start</a></li>
+      <li><a href="#integrate">Integrate</a></li>
+      <li><a href="#playground">Playground</a></li>
+      <li><a href="https://github.com/YOUR-USERNAME/im2mcp" target="_blank" rel="noopener">GitHub</a></li>
+    </ul>
+  </div>
+</nav>
+
+<!-- ── Hero ────────────────────────────────────────────────────────── -->
+<div class="hero">
+  <div class="wrap">
+    <h1>Chat with <em>anything.</em></h1>
+    <p>im2mcp connects the forgotten <code>im:</code> internet standard to MCP,
+       giving any tool endpoint a conversation address.</p>
+
+    <div class="hero-flow" aria-label="im:hello@localhost resolves to MCP server then conversation">
+      <span class="addr">im:hello@localhost</span>
+      <span class="arrow">↓</span>
+      <span>MCP server</span>
+      <span class="arrow">↓</span>
+      <span>Conversation</span>
+    </div>
+
+    <div class="hero-ctas">
+      <a class="btn btn-primary" href="#quickstart">Get started</a>
+      <a class="btn btn-secondary" href="https://github.com/YOUR-USERNAME/im2mcp" target="_blank" rel="noopener">View on GitHub</a>
+    </div>
+  </div>
+</div>
+
+<!-- ── Concept ─────────────────────────────────────────────────────── -->
+<section id="concept">
+  <div class="wrap">
+    <h2>The idea</h2>
+    <p><a href="https://www.rfc-editor.org/rfc/rfc3860" target="_blank" rel="noopener">RFC 3860</a>
+    defined <code>im:</code> URIs for instant messaging in 2004. Almost nobody uses them.
+    The <a href="https://modelcontextprotocol.io/specification" target="_blank" rel="noopener">Model Context Protocol</a>
+    defines a standard way for AI agents to discover and call tools.</p>
+
+    <p>im2mcp proposes one tiny convention to connect them:</p>
+
+    <table class="concept-table">
+      <thead><tr><th>IM address</th><th>MCP endpoint</th></tr></thead>
+      <tbody>
+        <tr><td>im:hello@example.com</td><td>https://example.com/mcp/hello</td></tr>
+        <tr><td>im:assistant@api.acme.com</td><td>https://api.acme.com/mcp/assistant</td></tr>
+        <tr><td>im:hello@localhost</td><td>http://localhost:8000/mcp/hello</td></tr>
+      </tbody>
+    </table>
+
+    <p style="margin-top:16px">That's the entire invention. Everything else is standard MCP —
+    capability discovery, tool calling, and transport.</p>
+
+    <div class="callout">
+      <strong>Independent experiment.</strong> im2mcp is inspired by RFC 3860 but is not an
+      official extension to the IM URI scheme or the MCP specification. It is not affiliated
+      with the IETF, Anthropic, or any AI provider.
+    </div>
+  </div>
+</section>
+
+<!-- ── Quick start ─────────────────────────────────────────────────── -->
+<section id="quickstart">
+  <div class="wrap">
+    <h2>Quick start</h2>
+    <p>Requires Python 3.12+ and <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>
+    with a tool-capable model.</p>
+
+<pre>git clone https://github.com/YOUR-USERNAME/im2mcp.git
+cd im2mcp
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+ollama pull qwen2.5:7b</pre>
+
+    <p>Open two terminals:</p>
+
+<pre># Terminal 1 — demo MCP server
+python server.py
+
+# Terminal 2 — chat client
+python client.py</pre>
+
+    <p>Open <code>http://127.0.0.1:3000</code>, type <code>im:hello@localhost</code>, and press <strong>Connect</strong>.</p>
+
+    <h3>Configure the model</h3>
+    <p>Set environment variables before starting <code>client.py</code>:</p>
+
+<pre>export OLLAMA_MODEL=llama3.2          # any tool-capable model
+export OLLAMA_BASE_URL=http://127.0.0.1:11434
+python client.py</pre>
+
+    <p>Models with reliable tool-calling: <code>qwen2.5:7b</code>, <code>llama3.2</code>, <code>mistral-nemo</code>.</p>
+  </div>
+</section>
+
+<!-- ── Integrate ───────────────────────────────────────────────────── -->
+<section id="integrate">
+  <div class="wrap">
+    <h2>Integrate</h2>
+    <p>There are three ways to use im2mcp in your own project.</p>
+
+    <h3>1 — Copy the resolver (Python)</h3>
+    <p><code>resolver.py</code> is a single self-contained file with no dependencies beyond
+    the standard library. Copy it into your project and import it:</p>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="py-resolver">resolver.py</button>
+      <button class="tab-btn" data-tab="py-server">Custom MCP server</button>
+      <button class="tab-btn" data-tab="js-resolve">JavaScript</button>
+      <button class="tab-btn" data-tab="js-widget">Drop-in widget</button>
+    </div>
+    <div class="tab-wrap">
+
+      <div class="tab-panel active" id="tab-py-resolver">
+<pre># Copy resolver.py into your project, then:
+from resolver import resolve, IMResolverError
+
+try:
+    url = resolve("im:hello@localhost")
+    # → "http://localhost:8000/mcp/hello"
+    print(url)
+except IMResolverError as e:
+    print(f"Invalid address: {e}")</pre>
+      </div>
+
+      <div class="tab-panel" id="tab-py-server">
+<pre># Any MCP server on Streamable HTTP transport works with im2mcp.
+# server.py is a working example — here's the minimal pattern:
+
+from mcp.server.mcpserver import MCPServer
+import uvicorn
+
+mcp = MCPServer(name="my-server")
+
+@mcp.tool(description="Returns a greeting.")
+def hello(name: str = "world") -> str:
+    return f"Hello, {name}!"
+
+@mcp.tool(description="Returns the current status.")
+def status() -> str:
+    return "All systems operational."
+
+if __name__ == "__main__":
+    app = mcp.streamable_http_app(
+        streamable_http_path="/mcp/{path:path}",
+        host="127.0.0.1",   # loopback only for local dev
+    )
+    uvicorn.run(app, host="127.0.0.1", port=8000)
+
+# Your server is now reachable at:
+#   im:hello@localhost   → calls the hello tool
+#   im:status@localhost  → calls the status tool</pre>
+      </div>
+
+      <div class="tab-panel" id="tab-js-resolve">
+<pre>// Copy im2mcp.js into your project.
+// It's a plain ES module — no build step required.
+
+import { resolve, IMResolverError } from './im2mcp.js';
+
+try {
+  const url = resolve('im:hello@localhost');
+  console.log(url);
+  // → 'http://localhost:8000/mcp/hello'
+} catch (e) {
+  if (e instanceof IMResolverError) {
+    console.error('Bad address:', e.message);
+  }
+}
+
+// Allow remote addresses (URL construction only — no connection made):
+const remote = resolve('im:assistant@api.example.com', { allowRemote: true });
+// → 'https://api.example.com/mcp/assistant'</pre>
+      </div>
+
+      <div class="tab-panel" id="tab-js-widget">
+<pre>&lt;!-- 1. Add a container anywhere in your page --&gt;
+&lt;div id="chat" style="height: 500px"&gt;&lt;/div&gt;
+
+&lt;!-- 2. Import the widget (no build step) --&gt;
+&lt;script type="module"&gt;
+  import { Im2MCPWidget } from './im2mcp.js';
+
+  const widget = new Im2MCPWidget({
+    container: document.getElementById('chat'),
+
+    // Required: URL of a running im2mcp client backend (client.py)
+    api: 'http://127.0.0.1:3000',
+
+    // Optional customisation:
+    address:      'im:hello@localhost', // pre-fill the address bar
+    theme:        'auto',               // 'light' | 'dark' | 'auto'
+    accent:       '#0066cc',            // button / highlight colour
+    borderRadius: '12px',               // widget corner radius
+  });
+
+  // Optional event hooks:
+  widget
+    .on('connect',    ({ address, tools }) =&gt; console.log('connected', tools))
+    .on('message',    ({ text, reply })    =&gt; console.log(text, '→', reply))
+    .on('disconnect', ()                   =&gt; console.log('disconnected'));
+&lt;/script&gt;
+
+&lt;!-- CSS custom properties for deeper styling --&gt;
+&lt;style&gt;
+  #chat {
+    --im2mcp-accent:      #0066cc;
+    --im2mcp-bg:          #ffffff;
+    --im2mcp-fg:          #111111;
+    --im2mcp-border:      #dddddd;
+    --im2mcp-radius:      12px;
+  }
+&lt;/style&gt;</pre>
+      </div>
+
+    </div><!-- .tab-wrap -->
+
+    <h3>2 — Publish your own MCP endpoint</h3>
+    <p>Any HTTP server that speaks the MCP Streamable HTTP transport works.
+    The convention is simple:</p>
+    <ul>
+      <li>Mount the MCP handler at <code>/mcp/{path}</code> on your domain.</li>
+      <li>Your server is then reachable as <code>im:&lt;path&gt;@&lt;yourdomain&gt;</code>.</li>
+      <li>Users connect from any im2mcp client by typing that address.</li>
+    </ul>
+
+    <h3>3 — Link directly with an <code>im:</code> hyperlink</h3>
+    <p>Once a user has registered im2mcp as their <code>im:</code> protocol handler,
+    any page can link directly to a conversation:</p>
+<pre>&lt;a href="im:hello@localhost"&gt;Chat with hello@localhost&lt;/a&gt;</pre>
+
+    <div class="callout">
+      <strong>CSS custom properties.</strong> Every visual property of the widget is
+      overridable with <code>--im2mcp-*</code> custom properties set on the container element.
+      See the playground below or the full list in <code>im2mcp.js</code>.
+    </div>
+  </div>
+</section>
+
+<!-- ── Playground ──────────────────────────────────────────────────── -->
+<section id="playground">
+  <div class="wrap">
+    <h2>Playground</h2>
+    <p>Customise the widget properties and see the result live.
+       Connect to <code>im:hello@localhost</code> after starting
+       <code>server.py</code> and <code>client.py</code> locally.</p>
+
+    <div class="playground-grid">
+
+      <div class="controls">
+        <div class="field">
+          <label>IM address</label>
+          <input id="pg-address" type="text" value="im:hello@localhost">
+        </div>
+        <div class="field">
+          <label>Client API URL</label>
+          <input id="pg-api" type="text" value="http://127.0.0.1:3000">
+        </div>
+        <div class="field">
+          <label>Theme</label>
+          <select id="pg-theme">
+            <option value="auto">Auto (system)</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Accent colour</label>
+          <div class="color-row" style="display:flex;gap:8px;align-items:center">
+            <input id="pg-accent-swatch" type="color" value="#111111">
+            <input id="pg-accent" type="text" value="#111111" style="flex:1;font-family:var(--mono);font-size:0.82rem;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg)">
+          </div>
+        </div>
+        <div class="field">
+          <label>Border radius</label>
+          <input id="pg-radius" type="text" value="10px">
+        </div>
+        <button class="apply-btn" id="pg-apply">Apply</button>
+      </div>
+
+      <div class="widget-frame" id="pg-widget"></div>
+
+    </div><!-- .playground-grid -->
+
+    <h3>Generated embed code</h3>
+    <pre id="pg-code"></pre>
+  </div>
+</section>
+
+<!-- ── Footer ──────────────────────────────────────────────────────── -->
+<footer>
+  <p>
+    <strong>im2mcp</strong> — MIT License — Copyright © 2026 Joe Cox ·
+    <a href="https://github.com/YOUR-USERNAME/im2mcp" target="_blank" rel="noopener">GitHub</a> ·
+    <a href="https://www.rfc-editor.org/rfc/rfc3860" target="_blank" rel="noopener">RFC 3860</a> ·
+    <a href="https://modelcontextprotocol.io/specification" target="_blank" rel="noopener">MCP spec</a>
+  </p>
+  <p style="margin-top:6px">
+    Independent experiment. Not affiliated with the IETF, Anthropic, or any AI provider.
+  </p>
+</footer>
+
+<script type="module">
+import { Im2MCPWidget } from '../im2mcp.js';
+
+// ── Tab switching ────────────────────────────────────────────────────
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const group = btn.closest('section');
+    group.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    group.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    group.querySelector('#tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ── Playground ───────────────────────────────────────────────────────
+let widget = null;
+
+function readOptions() {
+  return {
+    address:      document.getElementById('pg-address').value.trim() || 'im:hello@localhost',
+    api:          document.getElementById('pg-api').value.trim()     || 'http://127.0.0.1:3000',
+    theme:        document.getElementById('pg-theme').value,
+    accent:       document.getElementById('pg-accent').value.trim()  || '#111111',
+    borderRadius: document.getElementById('pg-radius').value.trim()  || '10px',
+  };
+}
+
+function renderCode(opts) {
+  return `<div id="chat" style="height: 500px"></div>
+
+<script type="module">
+  import { Im2MCPWidget } from './im2mcp.js';
+  new Im2MCPWidget({
+    container:    document.getElementById('chat'),
+    api:          '${opts.api}',
+    address:      '${opts.address}',
+    theme:        '${opts.theme}',
+    accent:       '${opts.accent}',
+    borderRadius: '${opts.borderRadius}',
+  });
+<\/script>`;
+}
+
+function applyPlayground() {
+  const opts = readOptions();
+  const frame = document.getElementById('pg-widget');
+
+  // Destroy previous widget's shadow root by replacing the container.
+  const fresh = document.createElement('div');
+  fresh.id = 'pg-widget';
+  fresh.className = 'widget-frame';
+  frame.replaceWith(fresh);
+
+  widget = new Im2MCPWidget({ container: fresh, ...opts });
+
+  document.getElementById('pg-code').textContent = renderCode(opts);
+}
+
+// Keep colour swatch and text input in sync.
+const swatch = document.getElementById('pg-accent-swatch');
+const accentText = document.getElementById('pg-accent');
+swatch.addEventListener('input', () => { accentText.value = swatch.value; });
+accentText.addEventListener('input', () => {
+  if (/^#[0-9a-fA-F]{6}$/.test(accentText.value)) swatch.value = accentText.value;
+});
+
+document.getElementById('pg-apply').addEventListener('click', applyPlayground);
+
+// Render on load.
+applyPlayground();
+</script>
+
+</body>
+</html>

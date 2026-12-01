@@ -84,10 +84,31 @@ Models with reliable tool-calling: `qwen2.5:7b`, `llama3.2`, `mistral-nemo`.
 
 ---
 
-## Publishing a compatible MCP endpoint
+## Integrate
 
-Any MCP server reachable via Streamable HTTP transport works. With the
-official Python SDK:
+### Copy the resolver — Python
+
+`resolver.py` has no dependencies beyond the standard library. Copy it into
+any Python project:
+
+```python
+from resolver import resolve, IMResolverError
+
+try:
+    url = resolve("im:hello@localhost")
+    # → "http://localhost:8000/mcp/hello"
+except IMResolverError as e:
+    print(f"Invalid address: {e}")
+
+# Remote addresses (URL construction only — no connection made):
+url = resolve("im:assistant@example.com", allow_remote=True)
+# → "https://example.com/mcp/assistant"
+```
+
+### Publish your own MCP server
+
+Any MCP server on Streamable HTTP transport works with IM2MCP clients. Mount
+the handler at `/mcp/{path}` on your domain and you're done:
 
 ```python
 from mcp.server.mcpserver import MCPServer
@@ -95,7 +116,7 @@ import uvicorn
 
 mcp = MCPServer(name="my-server")
 
-@mcp.tool(description="Says hello.")
+@mcp.tool(description="Returns a greeting.")
 def hello(name: str = "world") -> str:
     return f"Hello, {name}!"
 
@@ -109,15 +130,84 @@ if __name__ == "__main__":
 
 Your server is then reachable at `im:hello@localhost`.
 
----
+### Drop-in browser widget — JavaScript
 
-## Example IM hyperlink
+`im2mcp.js` is a plain ES module. No build step, no npm, no dependencies.
+Copy it next to your HTML file:
+
+```html
+<div id="chat" style="height: 500px"></div>
+
+<script type="module">
+  import { Im2MCPWidget } from './im2mcp.js';
+
+  new Im2MCPWidget({
+    container:    document.getElementById('chat'),
+    api:          'http://127.0.0.1:3000', // running client.py
+    address:      'im:hello@localhost',    // optional pre-fill
+    theme:        'auto',                  // 'light' | 'dark' | 'auto'
+    accent:       '#0066cc',
+    borderRadius: '12px',
+  });
+</script>
+```
+
+Override any visual property with CSS custom properties on the container:
+
+```css
+#chat {
+  --im2mcp-accent:   #0066cc;
+  --im2mcp-bg:       #ffffff;
+  --im2mcp-fg:       #111111;
+  --im2mcp-border:   #dddddd;
+  --im2mcp-radius:   12px;
+}
+```
+
+Listen to widget events:
+
+```js
+widget
+  .on('connect',    ({ address, tools }) => console.log('connected', tools))
+  .on('message',    ({ text, reply })    => console.log(text, '→', reply))
+  .on('disconnect', ()                   => console.log('disconnected'));
+```
+
+### Resolver — JavaScript only
+
+```js
+import { resolve, IMResolverError } from './im2mcp.js';
+
+const url = resolve('im:hello@localhost');
+// → 'http://localhost:8000/mcp/hello'
+```
+
+### Link with an `im:` hyperlink
+
+Once a user registers IM2MCP as their `im:` protocol handler, any page can
+link directly to a conversation:
 
 ```html
 <a href="im:hello@localhost">Chat with hello@localhost</a>
 ```
 
-[`im:hello@localhost`](im:hello@localhost)
+---
+
+## Demo site
+
+`docs/index.html` is a self-contained public landing page and interactive
+widget playground. Host it on GitHub Pages:
+
+1. Push the repository to GitHub.
+2. Go to **Settings → Pages → Source**: branch `main`, folder `/docs`.
+3. Your site is live at `https://YOUR-USERNAME.github.io/im2mcp/`.
+
+Preview locally:
+
+```bash
+python3 -m http.server 8080 --directory docs
+open http://localhost:8080
+```
 
 ---
 
@@ -130,8 +220,7 @@ python -m pytest
 All tests are in `tests/`. The integration suite starts a real MCP server
 in-process and verifies tool discovery and execution over Streamable HTTP.
 
-**Untested functionality:** Ollama integration and the browser UI are not
-covered by automated tests. Manual verification is required.
+**Untested:** Ollama integration and browser UI require manual verification.
 
 ---
 
@@ -145,6 +234,28 @@ covered by automated tests. Manual verification is required.
   before connecting.
 
 See [SECURITY.md](SECURITY.md) for the full threat model.
+
+---
+
+## Repository layout
+
+```
+im2mcp/
+├── resolver.py        — im: address → MCP URL (Python, copy-pasteable)
+├── server.py          — demo MCP server (hello, get_time, roll_dice)
+├── client.py          — chat client backend (Starlette + Ollama)
+├── index.html         — local dev chat UI
+├── im2mcp.js          — browser SDK (resolver + widget, ES module)
+├── docs/
+│   └── index.html     — public demo site (GitHub Pages)
+├── tests/
+│   ├── test_resolver.py
+│   └── test_mcp_integration.py
+├── requirements.txt
+├── README.md
+├── LICENSE
+└── SECURITY.md
+```
 
 ---
 
