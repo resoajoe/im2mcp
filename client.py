@@ -72,13 +72,20 @@ _sessions: dict[str, dict[str, Any]] = {}
 # ---------------------------------------------------------------------------
 
 def _cors_headers(origin: str = "") -> dict[str, str]:
-    # Allow both 127.0.0.1:3000 and localhost:3000 — both resolve to loopback.
-    allowed = {"http://127.0.0.1:3000", "http://localhost:3000"}
+    # Allow loopback origins and the GitHub Pages demo site.
+    allowed = {
+        "http://127.0.0.1:3000",
+        "http://localhost:3000",
+        "https://resoajoe.github.io",
+    }
     allow_origin = origin if origin in allowed else "http://127.0.0.1:3000"
     return {
         "Access-Control-Allow-Origin": allow_origin,
         "Access-Control-Allow-Methods": "POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
+        # Required for Chrome when an https page calls http://127.0.0.1
+        # (Private Network Access spec).
+        "Access-Control-Allow-Private-Network": "true",
         "Vary": "Origin",
     }
 

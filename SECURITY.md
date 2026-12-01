@@ -13,7 +13,7 @@ production deployment.
 | Allowed destinations | The client connects only to `localhost:8000`. Remote addresses are resolved to URLs but no outbound connections are made. |
 | Input validation | IM addresses are validated against a strict regex. Path traversal, null bytes, ports, query strings and unexpected characters are rejected. Consecutive dots in the local-part are caught by a secondary check. |
 | DNS rebinding | The client backend validates `Host` and `Origin` headers via Starlette's `TrustedHostMiddleware`. |
-| CORS | Both `http://127.0.0.1:3000` and `http://localhost:3000` are accepted; all other origins are denied. `Vary: Origin` is set. |
+| CORS | `http://127.0.0.1:3000`, `http://localhost:3000`, and `https://resoajoe.github.io` are accepted; all other origins are denied. `Vary: Origin` and `Access-Control-Allow-Private-Network: true` are set (the latter satisfies Chrome's Private Network Access requirement when the GitHub Pages demo calls the local backend). |
 | Redirects | The MCP SDK does not follow cross-origin redirects. |
 | Tool name whitelist | Ollama-requested tool names are validated against the list discovered at connect time. Unknown names are returned as errors to the model, not forwarded to the MCP server. |
 | History sanitisation | Only `user`, `assistant` and `tool` roles are forwarded to Ollama. Any injected `system` entries in the client-supplied history are stripped. |
