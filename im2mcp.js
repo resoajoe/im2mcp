@@ -405,7 +405,7 @@ export class Im2MCPWidget {
   _setConnected(connected) {
     this._input.disabled               = connected;
     this._connectBtn.style.display     = connected ? 'none' : '';
-    this._disconnectBtn.style.display  = connected ? '' : 'none';
+    this._disconnectBtn.style.display  = connected ? 'inline-block' : 'none';
     this._textarea.disabled            = !connected;
     this._sendBtn.disabled             = !connected;
     if (!connected) this._textarea.value = '';

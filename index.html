@@ -426,7 +426,7 @@ SOFTWARE.</pre>
   function setConnected(connected) {
     addressInput.disabled   = connected;
     connectBtn.style.display    = connected ? 'none' : '';
-    disconnectBtn.style.display = connected ? '' : 'none';
+    disconnectBtn.style.display = connected ? 'inline-block' : 'none';
     messageInput.disabled = !connected;
     sendBtn.disabled      = !connected;
     if (!connected) messageInput.value = '';
