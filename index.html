@@ -73,6 +73,42 @@
     color: var(--muted);
   }
 
+  .about-btn {
+    margin-left: auto;
+    font-size: 0.75rem;
+    color: var(--muted);
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    cursor: pointer;
+    font-family: var(--font);
+  }
+  .about-btn:hover { color: var(--fg); }
+
+  .about-panel {
+    display: none;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.78rem;
+    color: var(--muted);
+    line-height: 1.6;
+    flex-shrink: 0;
+  }
+  .about-panel.open { display: block; }
+  .about-panel p { margin-bottom: 6px; }
+  .about-panel p:last-child { margin-bottom: 0; }
+  .about-panel a { color: var(--fg); }
+  .about-panel .license-text {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    white-space: pre-wrap;
+    margin-top: 8px;
+    padding: 10px 12px;
+    background: var(--tool-bg);
+    border: 1px solid var(--tool-border);
+    border-radius: var(--radius);
+  }
+
   .address-bar {
     padding: 12px 20px;
     border-bottom: 1px solid var(--border);
@@ -257,7 +293,39 @@
 <header>
   <span class="wordmark">im2mcp</span>
   <span class="tagline">Chat with anything.</span>
+  <button class="about-btn" id="about-btn" aria-expanded="false" aria-controls="about-panel">about</button>
 </header>
+
+<div class="about-panel" id="about-panel" role="region" aria-label="About">
+  <p>
+    <strong>im2mcp</strong> — an independent experiment by <a href="https://github.com/YOUR-USERNAME" target="_blank" rel="noopener">Joe Cox</a>.
+    Inspired by <a href="https://www.rfc-editor.org/rfc/rfc3860" target="_blank" rel="noopener">RFC 3860</a>
+    and the <a href="https://modelcontextprotocol.io/specification" target="_blank" rel="noopener">Model Context Protocol</a>.
+    Not affiliated with the IETF, Anthropic, or any AI provider.
+  </p>
+  <p>Released under the MIT License.</p>
+  <pre class="license-text">MIT License
+
+Copyright (c) 2026 Joe Cox
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+</div>
 
 <div class="address-bar">
   <input id="address-input" type="text" placeholder="im:hello@localhost"
@@ -488,6 +556,13 @@
   disconnectBtn.addEventListener('click', disconnect);
   sendBtn.addEventListener('click', sendMessage);
 
+  document.getElementById('about-btn').addEventListener('click', () => {
+    const btn = document.getElementById('about-btn');
+    const panel = document.getElementById('about-panel');
+    const open = panel.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open);
+    btn.textContent = open ? 'close' : 'about';
+  });
   addressInput.addEventListener('keydown', e => {
     if (e.key === 'Enter') connect();
   });
