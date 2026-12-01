@@ -268,17 +268,11 @@
 
 <div class="status-bar" id="status-bar" aria-live="polite"></div>
 
-<div class="conversation" id="conversation" role="log" aria-live="polite">
-  <div class="placeholder">
-    <div class="big">💬</div>
-    <p>Enter an IM address and press Connect.</p>
-    <p style="margin-top:6px"><code>im:hello@localhost</code></p>
-  </div>
-</div>
+<div class="conversation" id="conversation" role="log" aria-live="polite"></div>
 
 <div class="input-area">
   <textarea id="message-input" placeholder="Say something…"
-            rows="1" disabled aria-label="Message"></textarea>
+            rows="1" maxlength="4000" disabled aria-label="Message"></textarea>
   <button id="send-btn" disabled>Send</button>
 </div>
 
@@ -306,8 +300,26 @@
     statusBar.className = 'status-bar' + (isError ? ' error' : '');
   }
 
+  function showPlaceholder() {
+    conversation.textContent = '';
+    const wrap = document.createElement('div');
+    wrap.className = 'placeholder';
+    const icon = document.createElement('div');
+    icon.className = 'big';
+    icon.textContent = '💬';
+    const p1 = document.createElement('p');
+    p1.textContent = 'Enter an IM address and press Connect.';
+    const p2 = document.createElement('p');
+    p2.style.marginTop = '6px';
+    const code = document.createElement('code');
+    code.textContent = 'im:hello@localhost';
+    p2.appendChild(code);
+    wrap.append(icon, p1, p2);
+    conversation.appendChild(wrap);
+  }
+
   function clearConversation() {
-    conversation.innerHTML = '';
+    conversation.textContent = '';
   }
 
   function addBubble(role, text) {
@@ -353,12 +365,19 @@
   }
 
   async function postJSON(path, data) {
-    const r = await fetch(API + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    return r.json();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60000);
+    try {
+      const r = await fetch(API + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+        signal: controller.signal,
+      });
+      return r.json();
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   // ── Connect ────────────────────────────────────────────────────────────
@@ -411,13 +430,7 @@
     messageHistory = [];
     setConnected(false);
     setStatus('Disconnected.');
-    clearConversation();
-    conversation.innerHTML =
-      '<div class="placeholder">' +
-      '<div class="big">💬</div>' +
-      '<p>Enter an IM address and press Connect.</p>' +
-      '<p style="margin-top:6px"><code>im:hello@localhost</code></p>' +
-      '</div>';
+    showPlaceholder();
     disconnectBtn.disabled = false;
   }
 
@@ -485,6 +498,10 @@
       sendMessage();
     }
   });
+
+  // ── Init ───────────────────────────────────────────────────────────────
+
+  showPlaceholder();
 
   // ── im: protocol handler (optional, requires explicit user consent) ─────
   // 'im' is on the WHATWG safelisted scheme list, so we register it directly

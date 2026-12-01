@@ -8,15 +8,13 @@ The server binds to 127.0.0.1:18765 during tests (port chosen to avoid
 colliding with the production port 8000).
 """
 
-import asyncio
-import pathlib
-import sys
 import threading
 import time
 
+import httpx
 import pytest
-
-sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
 
 TEST_PORT = 18765
 TEST_HOST = "127.0.0.1"
@@ -60,9 +58,6 @@ def mcp_server():
 
 @pytest.mark.asyncio
 async def test_list_tools():
-    from mcp import ClientSession
-    from mcp.client.streamable_http import streamable_http_client
-
     async with streamable_http_client(MCP_URL) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -75,9 +70,6 @@ async def test_list_tools():
 
 @pytest.mark.asyncio
 async def test_hello_default():
-    from mcp import ClientSession
-    from mcp.client.streamable_http import streamable_http_client
-
     async with streamable_http_client(MCP_URL) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -88,9 +80,6 @@ async def test_hello_default():
 
 @pytest.mark.asyncio
 async def test_hello_with_name():
-    from mcp import ClientSession
-    from mcp.client.streamable_http import streamable_http_client
-
     async with streamable_http_client(MCP_URL) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -101,9 +90,6 @@ async def test_hello_with_name():
 
 @pytest.mark.asyncio
 async def test_get_time():
-    from mcp import ClientSession
-    from mcp.client.streamable_http import streamable_http_client
-
     async with streamable_http_client(MCP_URL) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -114,13 +100,9 @@ async def test_get_time():
 
 @pytest.mark.asyncio
 async def test_roll_dice():
-    from mcp import ClientSession
-    from mcp.client.streamable_http import streamable_http_client
-
     async with streamable_http_client(MCP_URL) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
-            # Roll many times to cover the full 1-6 range and verify no wrong emoji.
             seen_numbers = set()
             for _ in range(30):
                 result = await session.call_tool("roll_dice", {})
@@ -137,9 +119,6 @@ async def test_roll_dice():
 
 @pytest.mark.asyncio
 async def test_tools_have_descriptions():
-    from mcp import ClientSession
-    from mcp.client.streamable_http import streamable_http_client
-
     async with streamable_http_client(MCP_URL) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()

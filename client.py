@@ -18,6 +18,7 @@ Security notes:
 
 import asyncio
 import json
+import logging
 import os
 import pathlib
 import uuid
@@ -49,10 +50,15 @@ MAX_MESSAGE_LENGTH = 4000   # characters; prevents runaway Ollama context
 MAX_HISTORY_TURNS = 40      # messages kept per session (each turn ≈ 2 entries)
 MAX_SESSIONS = 50           # hard cap on concurrent in-memory sessions
 MAX_BODY_BYTES = 128 * 1024 # 128 KB; rejects oversized POST bodies early
+MAX_TOOL_NAME_LEN = 64      # truncate names from untrusted MCP servers
+MAX_TOOL_DESC_LEN = 500     # truncate descriptions from untrusted MCP servers
+MAX_TOOL_RESULT_LEN = 8000  # truncate tool results before sending to Ollama
 
 # Roles the history is allowed to contain. Strips anything a crafted request
 # might inject (e.g. "system" role to override instructions).
 _ALLOWED_ROLES = {"user", "assistant", "tool"}
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # In-memory session store  (session_id → MCP state)
@@ -96,15 +102,15 @@ async def _discover_tools(mcp_url: str) -> list[dict]:
             for t in result.tools:
                 schema = t.inputSchema or {}
                 tools.append({
-                    "name": t.name,
-                    "description": t.description or "",
+                    "name": str(t.name)[:MAX_TOOL_NAME_LEN],
+                    "description": str(t.description or "")[:MAX_TOOL_DESC_LEN],
                     "parameters": schema,
                 })
     return tools
 
 
 async def _call_tool(mcp_url: str, name: str, arguments: dict) -> str:
-    """Call a single MCP tool and return its text result."""
+    """Call a single MCP tool and return its text result, truncated to MAX_TOOL_RESULT_LEN."""
     async with streamable_http_client(mcp_url) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -115,7 +121,10 @@ async def _call_tool(mcp_url: str, name: str, arguments: dict) -> str:
                     parts.append(c.text)
                 else:
                     parts.append(str(c))
-            return "\n".join(parts) if parts else "(no output)"
+            text = "\n".join(parts) if parts else "(no output)"
+            if len(text) > MAX_TOOL_RESULT_LEN:
+                text = text[:MAX_TOOL_RESULT_LEN] + "\n…[truncated]"
+            return text
 
 
 def _tools_to_ollama(tools: list[dict]) -> list[dict]:
@@ -150,12 +159,12 @@ async def _ollama_chat(messages: list[dict], tools: list[dict]) -> dict:
         payload["tools"] = _tools_to_ollama(tools)
 
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
-        r = await client.post(
-            f"{OLLAMA_BASE_URL}/api/chat",
-            json=payload,
-        )
+        r = await client.post(f"{OLLAMA_BASE_URL}/api/chat", json=payload)
         r.raise_for_status()
-        return r.json()["message"]
+        data = r.json()
+        if "message" not in data:
+            raise ValueError(f"Ollama response missing 'message' key (keys: {list(data.keys())})")
+        return data["message"]
 
 
 # ---------------------------------------------------------------------------
@@ -206,7 +215,8 @@ async def api_connect(request: Request) -> JSONResponse:
     except asyncio.TimeoutError:
         return _err("Connection timed out.", 504, origin=origin)
     except Exception as exc:
-        return _err(f"Could not connect to MCP server: {exc}", 502, origin=origin)
+        logger.warning("MCP connect failed for %s: %s", mcp_url, exc)
+        return _err("Could not connect to MCP server. Is it running?", 502, origin=origin)
 
     session_id = uuid.uuid4().hex
     _sessions[session_id] = {
@@ -307,9 +317,11 @@ async def api_chat(request: Request) -> JSONResponse:
             502, origin=origin,
         )
     except httpx.HTTPError as exc:
-        return _err(f"Ollama error: {exc}", 502, origin=origin)
+        logger.warning("Ollama HTTP error: %s", exc)
+        return _err("Ollama returned an error. Check the server logs.", 502, origin=origin)
     except Exception as exc:
-        return _err(f"Chat error: {exc}", 500, origin=origin)
+        logger.warning("Chat error: %s", exc)
+        return _err("An internal error occurred. Check the server logs.", 500, origin=origin)
 
     final_content = messages[-1].get("content", "")
     return _ok({

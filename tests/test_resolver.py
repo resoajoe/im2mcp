@@ -1,10 +1,6 @@
 """Tests for resolver.py — IM address to MCP URL conversion."""
 
 import pytest
-import sys
-import pathlib
-
-sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 
 from resolver import resolve, IMResolverError, DEMO_PORT
 
