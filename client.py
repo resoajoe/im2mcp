@@ -107,7 +107,7 @@ async def _discover_tools(mcp_url: str) -> list[dict]:
             await session.initialize()
             result = await session.list_tools()
             for t in result.tools:
-                schema = t.inputSchema or {}
+                schema = t.input_schema or {}
                 tools.append({
                     "name": str(t.name)[:MAX_TOOL_NAME_LEN],
                     "description": str(t.description or "")[:MAX_TOOL_DESC_LEN],
@@ -192,7 +192,7 @@ async def _read_body(request: Request) -> bytes | None:
 
 async def handle_options(request: Request) -> Response:
     origin = request.headers.get("origin", "")
-    return Response(headers=_cors_headers(origin))
+    return Response(status_code=204, headers=_cors_headers(origin))
 
 
 async def api_connect(request: Request) -> JSONResponse:
@@ -365,9 +365,12 @@ async def serve_index(request: Request) -> FileResponse:
 
 routes = [
     Route("/", serve_index),
-    Route("/api/connect", api_connect, methods=["POST", "OPTIONS"]),
-    Route("/api/chat", api_chat, methods=["POST", "OPTIONS"]),
-    Route("/api/disconnect", api_disconnect, methods=["POST", "OPTIONS"]),
+    Route("/api/connect",    api_connect,    methods=["POST"]),
+    Route("/api/connect",    handle_options, methods=["OPTIONS"]),
+    Route("/api/chat",       api_chat,       methods=["POST"]),
+    Route("/api/chat",       handle_options, methods=["OPTIONS"]),
+    Route("/api/disconnect", api_disconnect, methods=["POST"]),
+    Route("/api/disconnect", handle_options, methods=["OPTIONS"]),
 ]
 
 middleware = [
