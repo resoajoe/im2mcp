@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>im2mcp — Chat with anything.</title>
+<style>
+  :root {
+    --bg: #fff;
+    --fg: #111;
+    --muted: #666;
+    --border: #ddd;
+    --input-bg: #fafafa;
+    --bubble-user: #111;
+    --bubble-user-fg: #fff;
+    --bubble-ai: #f4f4f4;
+    --bubble-ai-fg: #111;
+    --tool-bg: #f9f9f9;
+    --tool-border: #e0e0e0;
+    --accent: #111;
+    --radius: 10px;
+    --font: system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e0e0e;
+      --fg: #f0f0f0;
+      --muted: #888;
+      --border: #2a2a2a;
+      --input-bg: #1a1a1a;
+      --bubble-user: #f0f0f0;
+      --bubble-user-fg: #111;
+      --bubble-ai: #1c1c1c;
+      --bubble-ai-fg: #f0f0f0;
+      --tool-bg: #161616;
+      --tool-border: #2a2a2a;
+      --accent: #f0f0f0;
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--fg);
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  header {
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .wordmark {
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--fg);
+    text-decoration: none;
+  }
+
+  .tagline {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+
+  .address-bar {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  #address-input {
+    flex: 1;
+    font-family: var(--mono);
+    font-size: 0.9rem;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--input-bg);
+    color: var(--fg);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  #address-input:focus { border-color: var(--accent); }
+  #address-input:disabled { opacity: 0.5; }
+
+  button {
+    font-family: var(--font);
+    font-size: 0.85rem;
+    padding: 8px 16px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: opacity 0.15s;
+    white-space: nowrap;
+  }
+  button:disabled { opacity: 0.4; cursor: default; }
+
+  #connect-btn {
+    background: var(--accent);
+    color: var(--bg);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+
+  #disconnect-btn {
+    background: transparent;
+    color: var(--muted);
+    display: none;
+  }
+
+  .status-bar {
+    padding: 6px 20px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-family: var(--mono);
+    border-bottom: 1px solid var(--border);
+    min-height: 26px;
+    flex-shrink: 0;
+  }
+
+  .status-bar.error { color: #c0392b; }
+  @media (prefers-color-scheme: dark) {
+    .status-bar.error { color: #e74c3c; }
+  }
+
+  .conversation {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .placeholder {
+    margin: auto;
+    text-align: center;
+    color: var(--muted);
+  }
+  .placeholder .big { font-size: 2rem; margin-bottom: 8px; }
+  .placeholder p { font-size: 0.85rem; }
+  .placeholder code {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    padding: 1px 4px;
+    background: var(--border);
+    border-radius: 4px;
+  }
+
+  .bubble {
+    max-width: 80%;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    font-size: 0.9rem;
+    line-height: 1.5;
+    word-break: break-word;
+  }
+  .bubble.user {
+    align-self: flex-end;
+    background: var(--bubble-user);
+    color: var(--bubble-user-fg);
+  }
+  .bubble.assistant {
+    align-self: flex-start;
+    background: var(--bubble-ai);
+    color: var(--bubble-ai-fg);
+  }
+
+  .tool-call {
+    align-self: flex-start;
+    max-width: 90%;
+    border: 1px solid var(--tool-border);
+    border-radius: var(--radius);
+    background: var(--tool-bg);
+    overflow: hidden;
+    font-size: 0.8rem;
+  }
+  .tool-call summary {
+    padding: 6px 12px;
+    cursor: pointer;
+    color: var(--muted);
+    font-family: var(--mono);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tool-call summary::before { content: "▶"; font-size: 0.6rem; }
+  .tool-call[open] summary::before { content: "▼"; }
+  .tool-call pre {
+    padding: 8px 12px;
+    border-top: 1px solid var(--tool-border);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--fg);
+  }
+
+  .input-area {
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  #message-input {
+    flex: 1;
+    font-family: var(--font);
+    font-size: 0.9rem;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--input-bg);
+    color: var(--fg);
+    outline: none;
+    resize: none;
+    height: 40px;
+    max-height: 120px;
+    overflow-y: auto;
+    transition: border-color 0.15s;
+  }
+  #message-input:focus { border-color: var(--accent); }
+  #message-input:disabled { opacity: 0.5; }
+
+  #send-btn {
+    background: var(--accent);
+    color: var(--bg);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+
+  .thinking {
+    align-self: flex-start;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-style: italic;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="wordmark">im2mcp</span>
+  <span class="tagline">Chat with anything.</span>
+</header>
+
+<div class="address-bar">
+  <input id="address-input" type="text" placeholder="im:hello@localhost"
+         autocomplete="off" spellcheck="false" aria-label="IM address">
+  <button id="connect-btn">Connect</button>
+  <button id="disconnect-btn">Disconnect</button>
+</div>
+
+<div class="status-bar" id="status-bar" aria-live="polite"></div>
+
+<div class="conversation" id="conversation" role="log" aria-live="polite">
+  <div class="placeholder">
+    <div class="big">💬</div>
+    <p>Enter an IM address and press Connect.</p>
+    <p style="margin-top:6px"><code>im:hello@localhost</code></p>
+  </div>
+</div>
+
+<div class="input-area">
+  <textarea id="message-input" placeholder="Say something…"
+            rows="1" disabled aria-label="Message"></textarea>
+  <button id="send-btn" disabled>Send</button>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const API = 'http://127.0.0.1:3000';
+
+  let sessionId = null;
+  let messageHistory = [];
+
+  const addressInput  = document.getElementById('address-input');
+  const connectBtn    = document.getElementById('connect-btn');
+  const disconnectBtn = document.getElementById('disconnect-btn');
+  const statusBar     = document.getElementById('status-bar');
+  const conversation  = document.getElementById('conversation');
+  const messageInput  = document.getElementById('message-input');
+  const sendBtn       = document.getElementById('send-btn');
+
+  // ── Helpers ────────────────────────────────────────────────────────────
+
+  function setStatus(text, isError = false) {
+    statusBar.textContent = text;
+    statusBar.className = 'status-bar' + (isError ? ' error' : '');
+  }
+
+  function clearConversation() {
+    conversation.innerHTML = '';
+  }
+
+  function addBubble(role, text) {
+    const div = document.createElement('div');
+    div.className = `bubble ${role}`;
+    div.textContent = text;
+    conversation.appendChild(div);
+    conversation.scrollTop = conversation.scrollHeight;
+    return div;
+  }
+
+  function addToolCall(tool, args, result) {
+    const details = document.createElement('details');
+    details.className = 'tool-call';
+    const summary = document.createElement('summary');
+    summary.textContent = `tool: ${tool}`;
+    const pre = document.createElement('pre');
+    pre.textContent =
+      'args:   ' + JSON.stringify(args, null, 2) +
+      '\nresult: ' + result;
+    details.appendChild(summary);
+    details.appendChild(pre);
+    conversation.appendChild(details);
+    conversation.scrollTop = conversation.scrollHeight;
+  }
+
+  function addThinking() {
+    const div = document.createElement('div');
+    div.className = 'thinking';
+    div.textContent = 'thinking…';
+    conversation.appendChild(div);
+    conversation.scrollTop = conversation.scrollHeight;
+    return div;
+  }
+
+  function setConnected(connected) {
+    addressInput.disabled   = connected;
+    connectBtn.style.display    = connected ? 'none' : '';
+    disconnectBtn.style.display = connected ? '' : 'none';
+    messageInput.disabled = !connected;
+    sendBtn.disabled      = !connected;
+    if (!connected) messageInput.value = '';
+  }
+
+  async function postJSON(path, data) {
+    const r = await fetch(API + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return r.json();
+  }
+
+  // ── Connect ────────────────────────────────────────────────────────────
+
+  async function connect() {
+    const address = addressInput.value.trim();
+    if (!address) return;
+
+    connectBtn.disabled = true;
+    setStatus('Connecting…');
+
+    try {
+      const res = await postJSON('/api/connect', { address });
+      if (!res.ok) {
+        setStatus(res.error, true);
+        return;
+      }
+      sessionId = res.session_id;
+      messageHistory = [];
+
+      clearConversation();
+      setConnected(true);
+      messageInput.focus();
+
+      const toolNames = res.tools.map(t => t.name).join(', ');
+      setStatus(`Connected · ${res.mcp_url} · tools: ${toolNames || 'none'}`);
+
+      addBubble('assistant',
+        `Connected to ${address}.\n` +
+        (res.tools.length
+          ? `Available tools: ${toolNames}.`
+          : 'No tools discovered.')
+      );
+    } catch (err) {
+      setStatus('Network error: ' + err.message, true);
+    } finally {
+      connectBtn.disabled = false;
+    }
+  }
+
+  // ── Disconnect ─────────────────────────────────────────────────────────
+
+  async function disconnect() {
+    if (!sessionId) return;
+    disconnectBtn.disabled = true;
+    try {
+      await postJSON('/api/disconnect', { session_id: sessionId });
+    } catch (_) {}
+    sessionId = null;
+    messageHistory = [];
+    setConnected(false);
+    setStatus('Disconnected.');
+    clearConversation();
+    conversation.innerHTML =
+      '<div class="placeholder">' +
+      '<div class="big">💬</div>' +
+      '<p>Enter an IM address and press Connect.</p>' +
+      '<p style="margin-top:6px"><code>im:hello@localhost</code></p>' +
+      '</div>';
+    disconnectBtn.disabled = false;
+  }
+
+  // ── Send ───────────────────────────────────────────────────────────────
+
+  async function sendMessage() {
+    if (!sessionId) return;
+    const text = messageInput.value.trim();
+    if (!text) return;
+
+    messageInput.value = '';
+    sendBtn.disabled = true;
+    messageInput.disabled = true;
+
+    addBubble('user', text);
+    const thinking = addThinking();
+
+    try {
+      const res = await postJSON('/api/chat', {
+        session_id: sessionId,
+        message: text,
+        history: messageHistory,
+      });
+
+      thinking.remove();
+
+      if (!res.ok) {
+        setStatus(res.error, true);
+        addBubble('assistant', '⚠ ' + res.error);
+        return;
+      }
+
+      // Show tool calls inline.
+      for (const tc of res.tool_calls || []) {
+        addToolCall(tc.tool, tc.arguments, tc.result);
+      }
+
+      addBubble('assistant', res.reply || '(empty response)');
+      messageHistory = res.messages || [];
+
+    } catch (err) {
+      thinking.remove();
+      setStatus('Network error: ' + err.message, true);
+      addBubble('assistant', '⚠ Network error.');
+    } finally {
+      sendBtn.disabled = false;
+      messageInput.disabled = false;
+      messageInput.focus();
+    }
+  }
+
+  // ── Events ─────────────────────────────────────────────────────────────
+
+  connectBtn.addEventListener('click', connect);
+  disconnectBtn.addEventListener('click', disconnect);
+  sendBtn.addEventListener('click', sendMessage);
+
+  addressInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') connect();
+  });
+
+  messageInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // ── im: protocol handler (optional, requires explicit user consent) ─────
+
+  if ('registerProtocolHandler' in navigator) {
+    // Only prompt once per session; actual registration requires user gesture.
+    const tryRegister = () => {
+      try {
+        navigator.registerProtocolHandler(
+          'web+im',
+          `${location.origin}/?address=%s`,
+          'im2mcp'
+        );
+      } catch (_) {}
+    };
+    // Wire to connect button for user-gesture requirement.
+    connectBtn.addEventListener('click', tryRegister, { once: true });
+  }
+
+  // Handle ?address= query param (from protocol handler redirect).
+  const params = new URLSearchParams(location.search);
+  if (params.has('address')) {
+    addressInput.value = params.get('address');
+  }
+
+}());
+</script>
+</body>
+</html>

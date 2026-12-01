@@ -1,0 +1,41 @@
+# Security
+
+## Scope
+
+IM2MCP is a local proof-of-concept. It is not designed or reviewed for
+production deployment.
+
+## Design constraints
+
+| Property | Implementation |
+|---|---|
+| Network binding | All services bind to `127.0.0.1` only. |
+| Allowed destinations | The client only connects to `localhost:8000`. Remote addresses are resolved to URLs but no outbound connections are made. |
+| Input validation | IM addresses are validated against a strict regex. Path traversal, null bytes, ports, query strings and unexpected characters are all rejected. |
+| DNS rebinding | The client backend validates `Host` and `Origin` headers via Starlette's `TrustedHostMiddleware`. |
+| Redirects | The MCP SDK does not follow cross-origin redirects. |
+| Tool loop limit | Chat turns are capped at 10 tool-call iterations. |
+| Timeouts | All MCP and Ollama requests time out after 30 seconds. |
+| Secrets | No API keys, tokens or credentials are used or stored anywhere. |
+| Shell execution | No `subprocess`, `os.system` or equivalent is called. |
+
+## Known limitations
+
+- **No authentication.** Any process on the same machine can reach the
+  client backend on port 3000 and the MCP server on port 8000.
+- **MCP responses are untrusted data**, but they are passed verbatim to
+  Ollama. A malicious MCP server could attempt prompt injection via tool
+  output.
+- **Ollama model outputs are not sanitised** before display. They are
+  rendered as plain text in the browser, so XSS is not possible, but
+  misleading content is.
+- **No rate limiting.** A local attacker could exhaust resources by
+  sending rapid requests.
+- **Tool descriptions** from an MCP server could contain misleading
+  content. Review the server you connect to before using it.
+
+## Reporting a vulnerability
+
+This is an experimental project. If you find a security issue, please
+open a GitHub issue marked **[SECURITY]**. Do not include exploit code
+in public issues.

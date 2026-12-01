@@ -1,0 +1,98 @@
+"""Tests for resolver.py — IM address to MCP URL conversion."""
+
+import pytest
+import sys
+import pathlib
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
+
+from resolver import resolve, IMResolverError, DEMO_PORT
+
+
+# ── Valid addresses ───────────────────────────────────────────────────────
+
+def test_localhost_basic():
+    url = resolve("im:hello@localhost")
+    assert url == f"http://localhost:{DEMO_PORT}/mcp/hello"
+
+
+def test_localhost_strips_whitespace():
+    url = resolve("  im:hello@localhost  ")
+    assert url == f"http://localhost:{DEMO_PORT}/mcp/hello"
+
+
+def test_localhost_alphanumeric_local():
+    url = resolve("im:get_time@localhost")
+    assert url == f"http://localhost:{DEMO_PORT}/mcp/get_time"
+
+
+def test_localhost_uppercase_host_normalised():
+    url = resolve("im:hello@LOCALHOST")
+    assert url == f"http://localhost:{DEMO_PORT}/mcp/hello"
+
+
+def test_remote_allow_remote_flag():
+    url = resolve("im:assistant@example.com", allow_remote=True)
+    assert url == "https://example.com/mcp/assistant"
+
+
+def test_remote_reserved_domain():
+    url = resolve("im:bot@example.org", allow_remote=True)
+    assert url == "https://example.org/mcp/bot"
+
+
+def test_local_part_symbols():
+    url = resolve("im:hello.world@localhost")
+    assert url == f"http://localhost:{DEMO_PORT}/mcp/hello.world"
+
+
+# ── Invalid / rejected addresses ─────────────────────────────────────────
+
+def test_missing_im_prefix():
+    with pytest.raises(IMResolverError, match="must start with"):
+        resolve("hello@localhost")
+
+
+def test_missing_at():
+    with pytest.raises(IMResolverError, match="Invalid IM address"):
+        resolve("im:helloexample.com")
+
+
+def test_empty_string():
+    with pytest.raises(IMResolverError):
+        resolve("")
+
+
+def test_non_string():
+    with pytest.raises(IMResolverError, match="must be a string"):
+        resolve(42)  # type: ignore[arg-type]
+
+
+def test_path_traversal_in_local():
+    with pytest.raises(IMResolverError, match="Path traversal"):
+        resolve("im:../etc/passwd@localhost")
+
+
+def test_remote_blocked_by_default():
+    with pytest.raises(IMResolverError, match="not permitted"):
+        resolve("im:hello@example.com")
+
+
+def test_space_in_address():
+    with pytest.raises(IMResolverError, match="Invalid IM address"):
+        resolve("im:hello world@localhost")
+
+
+def test_query_string_rejected():
+    with pytest.raises(IMResolverError, match="Invalid IM address"):
+        resolve("im:hello@localhost?foo=bar")
+
+
+def test_scheme_injection():
+    with pytest.raises(IMResolverError, match="Invalid IM address"):
+        resolve("im:hello@localhost:9999/evil")
+
+
+def test_null_byte_rejected():
+    with pytest.raises(IMResolverError, match="Invalid IM address"):
+        resolve("im:hello\x00@localhost")

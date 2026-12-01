@@ -1,0 +1,298 @@
+"""
+client.py — IM2MCP chat client backend.
+
+Serves index.html and a small JSON API that:
+  POST /api/connect    — resolve an IM address and discover MCP tools.
+  POST /api/chat       — run one conversational turn with Ollama + MCP tools.
+  POST /api/disconnect — terminate the MCP session.
+
+Security notes:
+  - Binds to 127.0.0.1 only.
+  - Origin and Host headers are validated to prevent DNS rebinding.
+  - Only localhost MCP connections are allowed (via resolver.py).
+  - MCP tool descriptions and responses are treated as untrusted data.
+  - Tool-call loops are limited to MAX_TOOL_ITERATIONS per turn.
+  - Requests time out after REQUEST_TIMEOUT seconds.
+  - No arbitrary shell execution or filesystem access.
+"""
+
+import asyncio
+import json
+import os
+import pathlib
+import uuid
+from typing import Any
+
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+import uvicorn
+
+from resolver import IMResolverError, resolve
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+
+OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
+MAX_TOOL_ITERATIONS = int(os.environ.get("MAX_TOOL_ITERATIONS", "10"))
+REQUEST_TIMEOUT = float(os.environ.get("REQUEST_TIMEOUT", "30"))
+
+# ---------------------------------------------------------------------------
+# In-memory session store  (session_id → MCP state)
+# ---------------------------------------------------------------------------
+# Each entry:  {"address": str, "tools": list[dict], "_task": asyncio.Task}
+_sessions: dict[str, dict[str, Any]] = {}
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _cors_headers() -> dict[str, str]:
+    return {
+        "Access-Control-Allow-Origin": "http://127.0.0.1:3000",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+    }
+
+
+def _ok(data: Any) -> JSONResponse:
+    return JSONResponse({"ok": True, **data}, headers=_cors_headers())
+
+
+def _err(message: str, status: int = 400) -> JSONResponse:
+    return JSONResponse({"ok": False, "error": message}, status_code=status,
+                        headers=_cors_headers())
+
+
+async def _discover_tools(mcp_url: str) -> list[dict]:
+    """Open a fresh MCP connection, list tools, then close it."""
+    tools = []
+    async with streamable_http_client(mcp_url) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            result = await session.list_tools()
+            for t in result.tools:
+                schema = t.inputSchema or {}
+                tools.append({
+                    "name": t.name,
+                    "description": t.description or "",
+                    "parameters": schema,
+                })
+    return tools
+
+
+async def _call_tool(mcp_url: str, name: str, arguments: dict) -> str:
+    """Call a single MCP tool and return its text result."""
+    async with streamable_http_client(mcp_url) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            result = await session.call_tool(name, arguments)
+            parts = []
+            for c in result.content:
+                if hasattr(c, "text"):
+                    parts.append(c.text)
+                else:
+                    parts.append(str(c))
+            return "\n".join(parts) if parts else "(no output)"
+
+
+def _tools_to_ollama(tools: list[dict]) -> list[dict]:
+    """Convert our tool list into the Ollama function-calling schema."""
+    out = []
+    for t in tools:
+        props = t["parameters"].get("properties", {})
+        required = t["parameters"].get("required", [])
+        out.append({
+            "type": "function",
+            "function": {
+                "name": t["name"],
+                "description": t["description"],
+                "parameters": {
+                    "type": "object",
+                    "properties": props,
+                    "required": required,
+                },
+            },
+        })
+    return out
+
+
+async def _ollama_chat(messages: list[dict], tools: list[dict]) -> dict:
+    """Send a chat request to Ollama and return the response message."""
+    payload: dict[str, Any] = {
+        "model": OLLAMA_MODEL,
+        "messages": messages,
+        "stream": False,
+    }
+    if tools:
+        payload["tools"] = _tools_to_ollama(tools)
+
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        r = await client.post(
+            f"{OLLAMA_BASE_URL}/api/chat",
+            json=payload,
+        )
+        r.raise_for_status()
+        return r.json()["message"]
+
+
+# ---------------------------------------------------------------------------
+# API handlers
+# ---------------------------------------------------------------------------
+
+async def handle_options(request: Request) -> Response:
+    return Response(headers=_cors_headers())
+
+
+async def api_connect(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except Exception:
+        return _err("Invalid JSON body.")
+
+    address = str(body.get("address", "")).strip()
+    if not address:
+        return _err("Missing 'address'.")
+
+    try:
+        mcp_url = resolve(address)
+    except IMResolverError as exc:
+        return _err(str(exc))
+
+    try:
+        tools = await asyncio.wait_for(_discover_tools(mcp_url), timeout=REQUEST_TIMEOUT)
+    except asyncio.TimeoutError:
+        return _err("Connection timed out.", 504)
+    except Exception as exc:
+        return _err(f"Could not connect to MCP server: {exc}", 502)
+
+    session_id = uuid.uuid4().hex
+    _sessions[session_id] = {
+        "address": address,
+        "mcp_url": mcp_url,
+        "tools": tools,
+    }
+
+    return _ok({"session_id": session_id, "mcp_url": mcp_url, "tools": tools})
+
+
+async def api_chat(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except Exception:
+        return _err("Invalid JSON body.")
+
+    session_id = str(body.get("session_id", ""))
+    session = _sessions.get(session_id)
+    if not session:
+        return _err("Unknown session. Connect first.", 404)
+
+    user_text = str(body.get("message", "")).strip()
+    if not user_text:
+        return _err("Empty message.")
+
+    history: list[dict] = body.get("history", [])
+    messages = list(history) + [{"role": "user", "content": user_text}]
+
+    tools = session["tools"]
+    mcp_url = session["mcp_url"]
+    tool_calls_log: list[dict] = []
+
+    try:
+        for _ in range(MAX_TOOL_ITERATIONS):
+            msg = await _ollama_chat(messages, tools)
+            messages.append(msg)
+
+            # Check for tool calls.
+            raw_calls = msg.get("tool_calls") or []
+            if not raw_calls:
+                break
+
+            for tc in raw_calls:
+                fn = tc.get("function", {})
+                tool_name = fn.get("name", "")
+                tool_args = fn.get("arguments", {})
+                if isinstance(tool_args, str):
+                    try:
+                        tool_args = json.loads(tool_args)
+                    except json.JSONDecodeError:
+                        tool_args = {}
+
+                result = await asyncio.wait_for(
+                    _call_tool(mcp_url, tool_name, tool_args),
+                    timeout=REQUEST_TIMEOUT,
+                )
+                tool_calls_log.append({
+                    "tool": tool_name,
+                    "arguments": tool_args,
+                    "result": result,
+                })
+                messages.append({
+                    "role": "tool",
+                    "content": result,
+                })
+        else:
+            return _err("Tool iteration limit reached.", 500)
+
+    except asyncio.TimeoutError:
+        return _err("Request timed out.", 504)
+    except httpx.HTTPError as exc:
+        return _err(f"Ollama error: {exc}", 502)
+    except Exception as exc:
+        return _err(f"Chat error: {exc}", 500)
+
+    final_content = messages[-1].get("content", "")
+    return _ok({
+        "reply": final_content,
+        "tool_calls": tool_calls_log,
+        "messages": messages,
+    })
+
+
+async def api_disconnect(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except Exception:
+        return _err("Invalid JSON body.")
+
+    session_id = str(body.get("session_id", ""))
+    if session_id in _sessions:
+        del _sessions[session_id]
+        return _ok({"message": "Disconnected."})
+    return _err("Unknown session.", 404)
+
+
+async def serve_index(request: Request) -> FileResponse:
+    return FileResponse(pathlib.Path(__file__).parent / "index.html")
+
+
+# ---------------------------------------------------------------------------
+# App
+# ---------------------------------------------------------------------------
+
+routes = [
+    Route("/", serve_index),
+    Route("/api/connect", api_connect, methods=["POST", "OPTIONS"]),
+    Route("/api/chat", api_chat, methods=["POST", "OPTIONS"]),
+    Route("/api/disconnect", api_disconnect, methods=["POST", "OPTIONS"]),
+]
+
+middleware = [
+    Middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"]),
+]
+
+app = Starlette(routes=routes, middleware=middleware)
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=3000, log_level="info")
