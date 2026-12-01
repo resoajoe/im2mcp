@@ -120,10 +120,19 @@ async def test_roll_dice():
     async with streamable_http_client(MCP_URL) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
-            result = await session.call_tool("roll_dice", {})
-            text = result.content[0].text
-            # Should mention a number 1-6.
-            assert any(str(n) in text for n in range(1, 7))
+            # Roll many times to cover the full 1-6 range and verify no wrong emoji.
+            seen_numbers = set()
+            for _ in range(30):
+                result = await session.call_tool("roll_dice", {})
+                text = result.content[0].text
+                for n in range(1, 7):
+                    if str(n) in text:
+                        seen_numbers.add(n)
+                # Die face 5 must show ⚄ (U+2684), not ⚅ (U+2685).
+                if "5" in text:
+                    assert "⚄" in text, f"Wrong face for 5 in: {text!r}"
+            # After 30 rolls we should have seen most values.
+            assert len(seen_numbers) >= 4
 
 
 @pytest.mark.asyncio

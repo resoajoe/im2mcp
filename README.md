@@ -82,6 +82,8 @@ python client.py
 
 Models with reliable tool-calling: `qwen2.5:7b`, `llama3.2`, `mistral-nemo`.
 
+> **Windows note:** the server uses Python's `datetime.day` for date formatting, so it works on all platforms without flags like `%-d`.
+
 ---
 
 ## Publishing a compatible MCP endpoint

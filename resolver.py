@@ -16,10 +16,13 @@ import re
 ALLOWED_DEMO_HOST = "localhost"
 DEMO_PORT = 8000
 
-# im: URI validation: local-part@host, no path or query allowed.
+# im: URI validation: local-part@host, no path, query or unusual chars.
+# Local-part: alphanumeric plus _ - . only (deliberately narrower than RFC 2822
+# to prevent injection via / ? # and other shell-significant characters).
+# Host: proper DNS label syntax — alphanumeric with internal hyphens, no port.
 _IM_RE = re.compile(
-    r"^im:(?P<local>[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+)"
-    r"@(?P<host>[A-Za-z0-9.-]+)$"
+    r"^im:(?P<local>[A-Za-z0-9][A-Za-z0-9_.-]*[A-Za-z0-9]|[A-Za-z0-9])"
+    r"@(?P<host>[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*)$"
 )
 
 

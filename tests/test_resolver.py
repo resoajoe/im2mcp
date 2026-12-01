@@ -46,6 +46,16 @@ def test_local_part_symbols():
     assert url == f"http://localhost:{DEMO_PORT}/mcp/hello.world"
 
 
+def test_local_part_hyphen():
+    url = resolve("im:hello-world@localhost")
+    assert url == f"http://localhost:{DEMO_PORT}/mcp/hello-world"
+
+
+def test_local_part_underscore():
+    url = resolve("im:hello_world@localhost")
+    assert url == f"http://localhost:{DEMO_PORT}/mcp/hello_world"
+
+
 # ── Invalid / rejected addresses ─────────────────────────────────────────
 
 def test_missing_im_prefix():
@@ -69,8 +79,13 @@ def test_non_string():
 
 
 def test_path_traversal_in_local():
-    with pytest.raises(IMResolverError, match="Path traversal"):
+    with pytest.raises(IMResolverError, match="Path traversal|Invalid IM address"):
         resolve("im:../etc/passwd@localhost")
+
+
+def test_slash_in_local():
+    with pytest.raises(IMResolverError, match="Invalid IM address"):
+        resolve("im:foo/bar@localhost")
 
 
 def test_remote_blocked_by_default():

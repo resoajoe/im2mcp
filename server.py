@@ -33,13 +33,14 @@ def hello(name: str = "world") -> str:
 @mcp.tool(description="Returns the current UTC time.")
 def get_time() -> str:
     now = datetime.now(timezone.utc)
-    return now.strftime("It's %H:%M:%S UTC on %A, %B %-d, %Y.")
+    # Use now.day (int) instead of %-d, which is Linux-only.
+    return f"It's {now.strftime('%H:%M:%S UTC on %A, %B')} {now.day}, {now.year}."
 
 
 @mcp.tool(description="Rolls a six-sided die and returns the result.")
 def roll_dice() -> str:
     result = random.randint(1, 6)
-    faces = {1: "⚀", 2: "⚁", 3: "⚂", 4: "⚃", 5: "⚅", 6: "⚅"}
+    faces = {1: "⚀", 2: "⚁", 3: "⚂", 4: "⚃", 5: "⚄", 6: "⚅"}
     return f"You rolled a {result}! {faces[result]}"
 
 

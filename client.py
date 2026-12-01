@@ -31,8 +31,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
-from starlette.routing import Mount, Route
-from starlette.staticfiles import StaticFiles
+from starlette.routing import Route
 
 import uvicorn
 
@@ -46,6 +45,8 @@ OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
 MAX_TOOL_ITERATIONS = int(os.environ.get("MAX_TOOL_ITERATIONS", "10"))
 REQUEST_TIMEOUT = float(os.environ.get("REQUEST_TIMEOUT", "30"))
+MAX_MESSAGE_LENGTH = 4000   # characters; prevents runaway Ollama context
+MAX_HISTORY_TURNS = 40      # messages kept per session (each turn = 2+)
 
 # ---------------------------------------------------------------------------
 # In-memory session store  (session_id → MCP state)
@@ -58,21 +59,25 @@ _sessions: dict[str, dict[str, Any]] = {}
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _cors_headers() -> dict[str, str]:
+def _cors_headers(origin: str = "") -> dict[str, str]:
+    # Allow both 127.0.0.1:3000 and localhost:3000 — both resolve to loopback.
+    allowed = {"http://127.0.0.1:3000", "http://localhost:3000"}
+    allow_origin = origin if origin in allowed else "http://127.0.0.1:3000"
     return {
-        "Access-Control-Allow-Origin": "http://127.0.0.1:3000",
+        "Access-Control-Allow-Origin": allow_origin,
         "Access-Control-Allow-Methods": "POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
+        "Vary": "Origin",
     }
 
 
-def _ok(data: Any) -> JSONResponse:
-    return JSONResponse({"ok": True, **data}, headers=_cors_headers())
+def _ok(data: Any, origin: str = "") -> JSONResponse:
+    return JSONResponse({"ok": True, **data}, headers=_cors_headers(origin))
 
 
-def _err(message: str, status: int = 400) -> JSONResponse:
+def _err(message: str, status: int = 400, origin: str = "") -> JSONResponse:
     return JSONResponse({"ok": False, "error": message}, status_code=status,
-                        headers=_cors_headers())
+                        headers=_cors_headers(origin))
 
 
 async def _discover_tools(mcp_url: str) -> list[dict]:
@@ -152,30 +157,32 @@ async def _ollama_chat(messages: list[dict], tools: list[dict]) -> dict:
 # ---------------------------------------------------------------------------
 
 async def handle_options(request: Request) -> Response:
-    return Response(headers=_cors_headers())
+    origin = request.headers.get("origin", "")
+    return Response(headers=_cors_headers(origin))
 
 
 async def api_connect(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
     try:
         body = await request.json()
     except Exception:
-        return _err("Invalid JSON body.")
+        return _err("Invalid JSON body.", origin=origin)
 
     address = str(body.get("address", "")).strip()
     if not address:
-        return _err("Missing 'address'.")
+        return _err("Missing 'address'.", origin=origin)
 
     try:
         mcp_url = resolve(address)
     except IMResolverError as exc:
-        return _err(str(exc))
+        return _err(str(exc), origin=origin)
 
     try:
         tools = await asyncio.wait_for(_discover_tools(mcp_url), timeout=REQUEST_TIMEOUT)
     except asyncio.TimeoutError:
-        return _err("Connection timed out.", 504)
+        return _err("Connection timed out.", 504, origin=origin)
     except Exception as exc:
-        return _err(f"Could not connect to MCP server: {exc}", 502)
+        return _err(f"Could not connect to MCP server: {exc}", 502, origin=origin)
 
     session_id = uuid.uuid4().hex
     _sessions[session_id] = {
@@ -184,25 +191,31 @@ async def api_connect(request: Request) -> JSONResponse:
         "tools": tools,
     }
 
-    return _ok({"session_id": session_id, "mcp_url": mcp_url, "tools": tools})
+    return _ok({"session_id": session_id, "mcp_url": mcp_url, "tools": tools}, origin=origin)
 
 
 async def api_chat(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
     try:
         body = await request.json()
     except Exception:
-        return _err("Invalid JSON body.")
+        return _err("Invalid JSON body.", origin=origin)
 
     session_id = str(body.get("session_id", ""))
     session = _sessions.get(session_id)
     if not session:
-        return _err("Unknown session. Connect first.", 404)
+        return _err("Unknown session. Connect first.", 404, origin=origin)
 
     user_text = str(body.get("message", "")).strip()
     if not user_text:
-        return _err("Empty message.")
+        return _err("Empty message.", origin=origin)
+    if len(user_text) > MAX_MESSAGE_LENGTH:
+        return _err(f"Message too long (max {MAX_MESSAGE_LENGTH} characters).", origin=origin)
 
     history: list[dict] = body.get("history", [])
+    # Trim history to prevent unbounded context growth.
+    if len(history) > MAX_HISTORY_TURNS:
+        history = history[-MAX_HISTORY_TURNS:]
     messages = list(history) + [{"role": "user", "content": user_text}]
 
     tools = session["tools"]
@@ -243,34 +256,40 @@ async def api_chat(request: Request) -> JSONResponse:
                     "content": result,
                 })
         else:
-            return _err("Tool iteration limit reached.", 500)
+            return _err("Tool iteration limit reached.", 500, origin=origin)
 
     except asyncio.TimeoutError:
-        return _err("Request timed out.", 504)
+        return _err("Request timed out.", 504, origin=origin)
+    except httpx.ConnectError:
+        return _err(
+            f"Could not reach Ollama at {OLLAMA_BASE_URL}. Is it running?",
+            502, origin=origin,
+        )
     except httpx.HTTPError as exc:
-        return _err(f"Ollama error: {exc}", 502)
+        return _err(f"Ollama error: {exc}", 502, origin=origin)
     except Exception as exc:
-        return _err(f"Chat error: {exc}", 500)
+        return _err(f"Chat error: {exc}", 500, origin=origin)
 
     final_content = messages[-1].get("content", "")
     return _ok({
         "reply": final_content,
         "tool_calls": tool_calls_log,
         "messages": messages,
-    })
+    }, origin=origin)
 
 
 async def api_disconnect(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
     try:
         body = await request.json()
     except Exception:
-        return _err("Invalid JSON body.")
+        return _err("Invalid JSON body.", origin=origin)
 
     session_id = str(body.get("session_id", ""))
     if session_id in _sessions:
         del _sessions[session_id]
-        return _ok({"message": "Disconnected."})
-    return _err("Unknown session.", 404)
+        return _ok({"message": "Disconnected."}, origin=origin)
+    return _err("Unknown session.", 404, origin=origin)
 
 
 async def serve_index(request: Request) -> FileResponse:
