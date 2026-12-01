@@ -88,6 +88,12 @@ def test_slash_in_local():
         resolve("im:foo/bar@localhost")
 
 
+def test_consecutive_dots_in_local():
+    # Passes the regex (a..b is valid chars) but caught by the downstream check.
+    with pytest.raises(IMResolverError, match="Path traversal"):
+        resolve("im:a..b@localhost")
+
+
 def test_remote_blocked_by_default():
     with pytest.raises(IMResolverError, match="not permitted"):
         resolve("im:hello@example.com")

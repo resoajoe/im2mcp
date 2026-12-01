@@ -10,10 +10,17 @@ production deployment.
 | Property | Implementation |
 |---|---|
 | Network binding | All services bind to `127.0.0.1` only. |
-| Allowed destinations | The client only connects to `localhost:8000`. Remote addresses are resolved to URLs but no outbound connections are made. |
-| Input validation | IM addresses are validated against a strict regex. Path traversal, null bytes, ports, query strings and unexpected characters are all rejected. |
+| Allowed destinations | The client connects only to `localhost:8000`. Remote addresses are resolved to URLs but no outbound connections are made. |
+| Input validation | IM addresses are validated against a strict regex. Path traversal, null bytes, ports, query strings and unexpected characters are rejected. Consecutive dots in the local-part are caught by a secondary check. |
 | DNS rebinding | The client backend validates `Host` and `Origin` headers via Starlette's `TrustedHostMiddleware`. |
+| CORS | Both `http://127.0.0.1:3000` and `http://localhost:3000` are accepted; all other origins are denied. `Vary: Origin` is set. |
 | Redirects | The MCP SDK does not follow cross-origin redirects. |
+| Tool name whitelist | Ollama-requested tool names are validated against the list discovered at connect time. Unknown names are returned as errors to the model, not forwarded to the MCP server. |
+| History sanitisation | Only `user`, `assistant` and `tool` roles are forwarded to Ollama. Any injected `system` entries in the client-supplied history are stripped. |
+| Request body size | POST bodies over 128 KB are rejected with 413 before JSON parsing. |
+| Message length | User messages over 4 000 characters are rejected. |
+| History size | History is trimmed to the most recent 40 messages per turn. |
+| Session cap | At most 50 concurrent in-memory sessions are allowed. |
 | Tool loop limit | Chat turns are capped at 10 tool-call iterations. |
 | Timeouts | All MCP and Ollama requests time out after 30 seconds. |
 | Secrets | No API keys, tokens or credentials are used or stored anywhere. |

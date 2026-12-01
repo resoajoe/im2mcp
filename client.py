@@ -46,12 +46,18 @@ OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
 MAX_TOOL_ITERATIONS = int(os.environ.get("MAX_TOOL_ITERATIONS", "10"))
 REQUEST_TIMEOUT = float(os.environ.get("REQUEST_TIMEOUT", "30"))
 MAX_MESSAGE_LENGTH = 4000   # characters; prevents runaway Ollama context
-MAX_HISTORY_TURNS = 40      # messages kept per session (each turn = 2+)
+MAX_HISTORY_TURNS = 40      # messages kept per session (each turn ≈ 2 entries)
+MAX_SESSIONS = 50           # hard cap on concurrent in-memory sessions
+MAX_BODY_BYTES = 128 * 1024 # 128 KB; rejects oversized POST bodies early
+
+# Roles the history is allowed to contain. Strips anything a crafted request
+# might inject (e.g. "system" role to override instructions).
+_ALLOWED_ROLES = {"user", "assistant", "tool"}
 
 # ---------------------------------------------------------------------------
 # In-memory session store  (session_id → MCP state)
 # ---------------------------------------------------------------------------
-# Each entry:  {"address": str, "tools": list[dict], "_task": asyncio.Task}
+# Each entry: {"address": str, "mcp_url": str, "tools": list[dict]}
 _sessions: dict[str, dict[str, Any]] = {}
 
 
@@ -156,6 +162,18 @@ async def _ollama_chat(messages: list[dict], tools: list[dict]) -> dict:
 # API handlers
 # ---------------------------------------------------------------------------
 
+async def _read_body(request: Request) -> bytes | None:
+    """Read the request body, returning None if it exceeds MAX_BODY_BYTES."""
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_BODY_BYTES:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 async def handle_options(request: Request) -> Response:
     origin = request.headers.get("origin", "")
     return Response(headers=_cors_headers(origin))
@@ -163,8 +181,11 @@ async def handle_options(request: Request) -> Response:
 
 async def api_connect(request: Request) -> JSONResponse:
     origin = request.headers.get("origin", "")
+    raw = await _read_body(request)
+    if raw is None:
+        return _err("Request body too large.", 413, origin=origin)
     try:
-        body = await request.json()
+        body = json.loads(raw)
     except Exception:
         return _err("Invalid JSON body.", origin=origin)
 
@@ -176,6 +197,9 @@ async def api_connect(request: Request) -> JSONResponse:
         mcp_url = resolve(address)
     except IMResolverError as exc:
         return _err(str(exc), origin=origin)
+
+    if len(_sessions) >= MAX_SESSIONS:
+        return _err("Too many active sessions. Disconnect an existing one first.", 503, origin=origin)
 
     try:
         tools = await asyncio.wait_for(_discover_tools(mcp_url), timeout=REQUEST_TIMEOUT)
@@ -196,8 +220,11 @@ async def api_connect(request: Request) -> JSONResponse:
 
 async def api_chat(request: Request) -> JSONResponse:
     origin = request.headers.get("origin", "")
+    raw = await _read_body(request)
+    if raw is None:
+        return _err("Request body too large.", 413, origin=origin)
     try:
-        body = await request.json()
+        body = json.loads(raw)
     except Exception:
         return _err("Invalid JSON body.", origin=origin)
 
@@ -213,12 +240,19 @@ async def api_chat(request: Request) -> JSONResponse:
         return _err(f"Message too long (max {MAX_MESSAGE_LENGTH} characters).", origin=origin)
 
     history: list[dict] = body.get("history", [])
-    # Trim history to prevent unbounded context growth.
+    # Trim to prevent unbounded context growth.
     if len(history) > MAX_HISTORY_TURNS:
         history = history[-MAX_HISTORY_TURNS:]
-    messages = list(history) + [{"role": "user", "content": user_text}]
+    # Strip any roles that could override model instructions.
+    history = [
+        {"role": m["role"], "content": str(m.get("content", ""))}
+        for m in history
+        if isinstance(m, dict) and m.get("role") in _ALLOWED_ROLES
+    ]
+    messages = history + [{"role": "user", "content": user_text}]
 
     tools = session["tools"]
+    allowed_tool_names = {t["name"] for t in tools}
     mcp_url = session["mcp_url"]
     tool_calls_log: list[dict] = []
 
@@ -227,7 +261,6 @@ async def api_chat(request: Request) -> JSONResponse:
             msg = await _ollama_chat(messages, tools)
             messages.append(msg)
 
-            # Check for tool calls.
             raw_calls = msg.get("tool_calls") or []
             if not raw_calls:
                 break
@@ -236,11 +269,22 @@ async def api_chat(request: Request) -> JSONResponse:
                 fn = tc.get("function", {})
                 tool_name = fn.get("name", "")
                 tool_args = fn.get("arguments", {})
+
+                # Reject tool names not in the discovered set.
+                if tool_name not in allowed_tool_names:
+                    tool_result = f"Unknown tool '{tool_name}'. Available: {', '.join(sorted(allowed_tool_names))}."
+                    tool_calls_log.append({"tool": tool_name, "arguments": {}, "result": tool_result})
+                    messages.append({"role": "tool", "content": tool_result})
+                    continue
+
+                # Coerce string-encoded JSON args; fall back to empty dict if not a dict.
                 if isinstance(tool_args, str):
                     try:
                         tool_args = json.loads(tool_args)
                     except json.JSONDecodeError:
                         tool_args = {}
+                if not isinstance(tool_args, dict):
+                    tool_args = {}
 
                 result = await asyncio.wait_for(
                     _call_tool(mcp_url, tool_name, tool_args),
@@ -251,10 +295,7 @@ async def api_chat(request: Request) -> JSONResponse:
                     "arguments": tool_args,
                     "result": result,
                 })
-                messages.append({
-                    "role": "tool",
-                    "content": result,
-                })
+                messages.append({"role": "tool", "content": result})
         else:
             return _err("Tool iteration limit reached.", 500, origin=origin)
 
@@ -280,8 +321,11 @@ async def api_chat(request: Request) -> JSONResponse:
 
 async def api_disconnect(request: Request) -> JSONResponse:
     origin = request.headers.get("origin", "")
+    raw = await _read_body(request)
+    if raw is None:
+        return _err("Request body too large.", 413, origin=origin)
     try:
-        body = await request.json()
+        body = json.loads(raw)
     except Exception:
         return _err("Invalid JSON body.", origin=origin)
 

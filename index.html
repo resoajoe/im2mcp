@@ -487,19 +487,19 @@
   });
 
   // ── im: protocol handler (optional, requires explicit user consent) ─────
-
+  // 'im' is on the WHATWG safelisted scheme list, so we register it directly
+  // rather than the custom 'web+im' prefix. This means real im: links in other
+  // pages will route here once the user has approved the registration.
   if ('registerProtocolHandler' in navigator) {
-    // Only prompt once per session; actual registration requires user gesture.
     const tryRegister = () => {
       try {
         navigator.registerProtocolHandler(
-          'web+im',
+          'im',
           `${location.origin}/?address=%s`,
-          'im2mcp'
         );
       } catch (_) {}
     };
-    // Wire to connect button for user-gesture requirement.
+    // Registration requires a user gesture; wire it to the Connect button.
     connectBtn.addEventListener('click', tryRegister, { once: true });
   }
 

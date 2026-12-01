@@ -65,8 +65,9 @@ def resolve(address: str, *, allow_remote: bool = False) -> str:
     local = m.group("local")
     host = m.group("host").lower()
 
-    # Reject path-traversal patterns in local-part.
-    if ".." in local or local.startswith("/") or "/" in local:
+    # Secondary check: the regex allows internal dots so 'a..b' can still match.
+    # Reject any local-part containing consecutive dots (path traversal pattern).
+    if ".." in local:
         raise IMResolverError("Path traversal in local part is not allowed.")
 
     if not allow_remote and host != ALLOWED_DEMO_HOST:
