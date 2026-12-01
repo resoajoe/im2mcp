@@ -71,14 +71,33 @@ _sessions: dict[str, dict[str, Any]] = {}
 # Helpers
 # ---------------------------------------------------------------------------
 
+# Browser origins allowed to call the API: the local UI and the Pages demo.
+ALLOWED_ORIGINS = {
+    "http://127.0.0.1:3000",
+    "http://localhost:3000",
+    "https://resoajoe.github.io",
+}
+
+
+def _guard(request: Request) -> JSONResponse | None:
+    """Reject cross-site browser requests before any work or state change.
+
+    CORS only stops a page from *reading* a response. A hostile page can still
+    send a "simple" cross-origin POST (text/plain body, no preflight), and the
+    server would act on it. Requiring an allowlisted Origin and a JSON content
+    type closes that. Requests with no Origin (curl, tests) are not browsers
+    and are allowed.
+    """
+    origin = request.headers.get("origin")
+    if origin is not None and origin not in ALLOWED_ORIGINS:
+        return _err("Origin not allowed.", 403)
+    if not request.headers.get("content-type", "").startswith("application/json"):
+        return _err("Content-Type must be application/json.", 415, origin=origin or "")
+    return None
+
+
 def _cors_headers(origin: str = "") -> dict[str, str]:
-    # Allow loopback origins and the GitHub Pages demo site.
-    allowed = {
-        "http://127.0.0.1:3000",
-        "http://localhost:3000",
-        "https://resoajoe.github.io",
-    }
-    allow_origin = origin if origin in allowed else "http://127.0.0.1:3000"
+    allow_origin = origin if origin in ALLOWED_ORIGINS else "http://127.0.0.1:3000"
     return {
         "Access-Control-Allow-Origin": allow_origin,
         "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -196,6 +215,8 @@ async def handle_options(request: Request) -> Response:
 
 
 async def api_connect(request: Request) -> JSONResponse:
+    if (blocked := _guard(request)) is not None:
+        return blocked
     origin = request.headers.get("origin", "")
     raw = await _read_body(request)
     if raw is None:
@@ -236,6 +257,8 @@ async def api_connect(request: Request) -> JSONResponse:
 
 
 async def api_chat(request: Request) -> JSONResponse:
+    if (blocked := _guard(request)) is not None:
+        return blocked
     origin = request.headers.get("origin", "")
     raw = await _read_body(request)
     if raw is None:
@@ -339,6 +362,8 @@ async def api_chat(request: Request) -> JSONResponse:
 
 
 async def api_disconnect(request: Request) -> JSONResponse:
+    if (blocked := _guard(request)) is not None:
+        return blocked
     origin = request.headers.get("origin", "")
     raw = await _read_body(request)
     if raw is None:

@@ -62,3 +62,32 @@ def test_preflight_does_not_allow_unknown_origin():
     c = TestClient(client.app, base_url="http://127.0.0.1:3000")
     r = c.options("/api/connect", headers={"Origin": "https://evil.example"})
     assert r.headers["access-control-allow-origin"] != "https://evil.example"
+
+
+# ── Cross-site request protection ─────────────────────────────────────────
+
+@pytest.mark.parametrize("path", ["/api/connect", "/api/chat", "/api/disconnect"])
+def test_hostile_origin_is_rejected(path):
+    c = TestClient(client.app, base_url="http://127.0.0.1:3000")
+    r = c.post(path, content='{"address":"im:hello@localhost"}',
+               headers={"Origin": "https://evil.example",
+                        "Content-Type": "application/json"})
+    assert r.status_code == 403
+
+
+def test_simple_request_content_type_is_rejected():
+    """text/plain skips the CORS preflight, so the server must refuse it."""
+    c = TestClient(client.app, base_url="http://127.0.0.1:3000")
+    before = len(client._sessions)
+    r = c.post("/api/connect", content='{"address":"im:hello@localhost"}',
+               headers={"Origin": "http://127.0.0.1:3000",
+                        "Content-Type": "text/plain"})
+    assert r.status_code == 415
+    assert len(client._sessions) == before
+
+
+def test_allowed_origin_with_json_passes_the_guard():
+    c = TestClient(client.app, base_url="http://127.0.0.1:3000")
+    r = c.post("/api/chat", json={"session_id": "nope", "message": "hi"},
+               headers={"Origin": "https://resoajoe.github.io"})
+    assert r.status_code == 404  # got past the guard, failed on unknown session
