@@ -1,0 +1,17 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run tests when Python changes",
+      "description": "Run the pytest suite after saving a Python file so regressions are caught immediately.",
+      "trigger": "PostFileSave",
+      "matcher": "\\.py$",
+      "action": {
+        "type": "command",
+        "command": "python -m pytest -q"
+      },
+      "timeout": 120,
+      "enabled": true
+    }
+  ]
+}
