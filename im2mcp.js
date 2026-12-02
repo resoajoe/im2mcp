@@ -36,6 +36,9 @@
 // ── Resolver ──────────────────────────────────────────────────────────────────
 
 const DEMO_PORT = 8000;
+const PUBLIC_DEMO_ENDPOINTS = {
+  'compare.ac': 'https://compare.ac/api/mcp',
+};
 
 // Mirrors the Python regex: alphanumeric + _ - . in local-part; DNS labels for host.
 const IM_RE = /^im:([A-Za-z0-9][A-Za-z0-9_.\-]*[A-Za-z0-9]|[A-Za-z0-9])@([A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?)*)$/;
@@ -79,6 +82,25 @@ export function resolve(address, { allowRemote = false } = {}) {
   return host === 'localhost'
     ? `http://${host}:${DEMO_PORT}/mcp/${local}`
     : `https://${host}/mcp/${local}`;
+}
+
+/**
+ * Demo resolver: permits the explicit PUBLIC_DEMO_ENDPOINTS allowlist plus
+ * localhost. Use this for the demo client; use resolve() for the strict
+ * convention. Returns the endpoint the server publishes, not a guessed path.
+ *
+ * @param {string} address
+ * @returns {string}
+ */
+export function resolveDemo(address) {
+  if (typeof address === 'string') {
+    const m = IM_RE.exec(address.trim());
+    if (m) {
+      const host = m[2].toLowerCase();
+      if (PUBLIC_DEMO_ENDPOINTS[host]) return PUBLIC_DEMO_ENDPOINTS[host];
+    }
+  }
+  return resolve(address);
 }
 
 // ── Widget ────────────────────────────────────────────────────────────────────

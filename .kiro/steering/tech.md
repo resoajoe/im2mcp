@@ -32,7 +32,10 @@ python -m pytest
   dynamic.
 - Preserve the security controls in `SECURITY.md`: loopback binding, origin
   allowlist, JSON content-type requirement, no arbitrary shell execution,
-  no filesystem access tools, iteration and timeout limits.
+  no filesystem access tools, iteration and timeout limits. The only remote
+  MCP endpoint the demo may contact is the single allowlisted entry in
+  `resolver.PUBLIC_DEMO_ENDPOINTS`; do not turn this into arbitrary URL
+  fetching.
 - If you touch tool discovery, remember that `mcp==2.3.0` exposes
   `Tool.input_schema` (not `inputSchema`). The tests in
   `tests/test_client.py` exist to catch SDK renames.

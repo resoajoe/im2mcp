@@ -30,7 +30,10 @@ Ollama (local model, tool calling)
 
 ## Security design
 
-- Loopback-only binding and one explicit outbound MCP destination.
+- Loopback-only binding for the local demo server.
+- One explicit, allowlisted public MCP endpoint (`compare.ac`) so the
+  convention can be demonstrated against a real server. All other public
+  hosts are rejected; the local-part is a label, not a discovered path.
 - Origin allowlist and required JSON content type before any state change.
 - DNS-rebinding protection via `TrustedHostMiddleware`.
 - Tool names, descriptions and results treated as untrusted and truncated.

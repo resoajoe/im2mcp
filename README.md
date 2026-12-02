@@ -33,6 +33,13 @@ IM2MCP proposes one tiny convention to connect them:
 | `im:hello@example.com` | `https://example.com/mcp/hello` |
 | `im:hello@localhost` | `http://localhost:8000/mcp/hello` |
 
+The local-part (`hello`) is a name for the conversation. It is **not** a
+discovery mechanism: real MCP servers publish their own endpoint URL, so the
+mapping from a public IM host to that URL is explicit configuration, not a
+guessed path. The demo ships with exactly one public endpoint allowlisted
+(`compare.ac`); adding another is a deliberate code change, not arbitrary URL
+fetching.
+
 That's the entire invention. Everything else is standard MCP.
 
 Anything with an MCP endpoint could have a conversation address.
@@ -67,6 +74,17 @@ open http://127.0.0.1:3000
 ```
 
 Enter `im:hello@localhost` and press **Connect**.
+
+The demo also allows one real public server, so the same idea works across
+the internet:
+
+```
+im:hello@compare.ac  →  https://compare.ac/api/mcp
+```
+
+That connection is allowlisted and limited to the single public endpoint.
+All other public hosts are rejected. Your message and the tool arguments the
+model generates are sent to that third-party server.
 
 ---
 
@@ -176,10 +194,16 @@ widget
 ### Resolver — JavaScript only
 
 ```js
-import { resolve, IMResolverError } from './im2mcp.js';
+import { resolve, resolveDemo, IMResolverError } from './im2mcp.js';
 
 const url = resolve('im:hello@localhost');
 // → 'http://localhost:8000/mcp/hello'
+
+// The demo may also resolve the one explicitly allowlisted public endpoint:
+const publicUrl = resolveDemo('im:hello@compare.ac');
+// → 'https://compare.ac/api/mcp'
+
+// The strict resolver always rejects public hosts.
 ```
 
 ### Link with an `im:` hyperlink
@@ -220,7 +244,9 @@ python -m pytest
 All tests are in `tests/`. The integration suite starts a real MCP server
 in-process and verifies tool discovery and execution over Streamable HTTP.
 
-**Untested:** Ollama integration and browser UI require manual verification.
+**Verified manually:** real conversations with local `qwen2.5:7b`, including
+against the public server at `https://compare.ac/api/mcp`. A recording of one
+of those sessions is embedded in the demo site under "A real conversation".
 
 ---
 
@@ -241,9 +267,11 @@ the Kiroween 2026 submission rather than recovered from earlier work.
 ## Security limitations
 
 - Binds to `127.0.0.1` only. Not suitable for networked or production use.
-- The demo client only connects to `localhost`. Remote address resolution
-  demonstrates the URL-construction convention without making outbound
-  connections.
+- The demo client connects to `localhost` plus one explicitly allowlisted
+  public endpoint (`https://compare.ac/api/mcp`) so the convention can be
+  demonstrated against a real server. All other public hosts are rejected.
+  That one connection sends your chat message and tool arguments to a
+  third-party server; review its privacy policy before using it.
 - MCP tool descriptions and responses are untrusted data. Review servers
   before connecting.
 
@@ -261,10 +289,13 @@ im2mcp/
 ├── index.html         — local dev chat UI
 ├── im2mcp.js          — browser SDK (resolver + widget, ES module)
 ├── docs/
-│   └── index.html     — public demo site (GitHub Pages)
+│   ├── index.html     — public demo site (GitHub Pages)
+│   └── transcript.json — source for the recorded real conversation
 ├── tests/
 │   ├── test_resolver.py
-│   └── test_mcp_integration.py
+│   ├── test_mcp_integration.py
+│   └── test_client.py
+├── .kiro/                 — Kiro specs, steering, and hooks
 ├── requirements.txt
 ├── README.md
 ├── LICENSE

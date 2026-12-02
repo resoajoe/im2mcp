@@ -1,0 +1,32 @@
+{
+  "source": "Real session recorded 2026-12-02 against the public MCP server at https://compare.ac/api/mcp using im2mcp + local qwen2.5:7b. Not mock data.",
+  "address": "im:hello@compare.ac",
+  "mcp_url": "https://compare.ac/api/mcp",
+  "tools_discovered": [
+    "find_air_conditioners",
+    "get_air_conditioner",
+    "size_air_conditioner",
+    "find_space_heaters",
+    "find_air_purifiers",
+    "find_humidifiers",
+    "find_dehumidifiers",
+    "get_appliance"
+  ],
+  "turns": [
+    {
+      "user": "Find a window AC under $200 with about 5000 BTU.",
+      "tool_calls": [
+        {
+          "tool": "find_air_conditioners",
+          "arguments": {
+            "type": "window",
+            "max_price_usd": 200,
+            "min_btu": 4000
+          },
+          "result_excerpt": "{\"matched\":9,\"units\":[{\"name\":\"GE AWAS05BWF 5,000 BTU Window AC\",\"brand\":\"GE\",\"model_number\":\"AWAS05BWF\",\"type\":\"window unit\",\"cooling_btu\":5000,\"heats\":false,\"heating_btu\":null,\"price_usd\":159,\"store\":\"Abt Electronics\",\"price_checked\":\"202\u2026"
+        }
+      ],
+      "assistant": "I found several window air conditioners that meet your criteria of being under $200 with about 5000 BTU:\n\n1. **GE AWAS05BWF 5,000 BTU Window AC**\n   - Price: $159\n   - Store: Abt Electronics\n   - Efficiency: Not specified\n   - Voltage: 115 V\n   - Indoor Noise: 50 dB\n   - Installation: Self-fit, no pro needed\n   - [View Details](https://compare.ac/units/ge-mechanical-window-air-conditioner-5-000-btu-in-white-963370?utm_source=mcp&utm_medium=ai_tool)\n\n2. **LG LW5024 5,000 BTU Window AC**\n   - Price: $159\n   - Store: Electronic Express\n   - Efficiency: Not specified\n   - Voltage: 115 V\n   - Indoor Noise: 52 dB\n   - Installation: Self-fit, no pro needed\n   - [View Details](https://compare.ac/units/lg-5-000-btu-window-air-conditioner-607025?utm_source=mcp&utm_medium=ai_tool)\n\n3. **TCL H5W23W 5,000 BTU Window AC**\n   - Price: $159.97\n   - Store: Electronic Express\n   - Efficiency: Not specified\n   - Voltage: Not specified\n   - Indoor Noise: Not specified\n   - Installation: Self-fit, no pro needed\n   - [View Details](https://compare.ac/units/tcl-5-000-btu-window-air-conditioner-024440?utm_source=mcp&utm_medium=ai_tool)\n\n4. **Amana AMAP050EW 5,000 BTU Window AC**\n   - Price: $189.99\n   - Store: Sylvane\n   - Efficiency: Not specified\n   - Voltage: 115 V\n   - Indoor Noise: 50 dB\n   - Installation: Self-fit, no pro needed\n   - [View Details](https://compare.ac/units/amana-5-000-btu-window-air-conditioner-w-mechanical-controls-020072?utm_source=mcp&utm_medium=ai_tool)\n\n5. **Frigidaire FHWC054TE1 5,000 BTU Window AC**\n   - Price: $199\n   - Store: Sylvane\n   - Efficiency: Not specified\n   - Voltage: 115 V\n   - Indoor Noise: 52 dB\n   - Installation: Self-fit, no pro needed\n   - [View Details](https://compare.ac/units/frigidaire-5-000-btu-window-air-conditioner-285295?utm_source=mcp&utm_medium=ai_tool)\n\nAll of these units are self-installable and do not require professional installation. The Frigidaire model is currently at its lowest tracked price. You can view more details or compare these options on [this page](https://compare.ac/window-air-conditioners?utm_source=mcp&utm_medium=ai_tool)."
+    }
+  ]
+}

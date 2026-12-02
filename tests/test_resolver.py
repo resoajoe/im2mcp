@@ -113,3 +113,32 @@ def test_scheme_injection():
 def test_null_byte_rejected():
     with pytest.raises(IMResolverError, match="Invalid IM address"):
         resolve("im:hello\x00@localhost")
+
+
+# ── Demo endpoint allowlist ───────────────────────────────────────────────
+
+def test_resolve_demo_allows_public_endpoint():
+    from resolver import resolve_demo
+    assert resolve_demo("im:hello@compare.ac") == "https://compare.ac/api/mcp"
+
+
+def test_resolve_demo_local_part_is_only_a_label_for_public_hosts():
+    from resolver import resolve_demo
+    # The server publishes /api/mcp; the local-part must not invent a path.
+    assert resolve_demo("im:any-name@compare.ac") == "https://compare.ac/api/mcp"
+
+
+def test_resolve_demo_still_rejects_arbitrary_remote_hosts():
+    from resolver import resolve_demo
+    with pytest.raises(IMResolverError, match="not permitted"):
+        resolve_demo("im:hello@evil.example")
+
+
+def test_strict_resolve_still_rejects_public_host():
+    with pytest.raises(IMResolverError, match="not permitted"):
+        resolve("im:hello@compare.ac")
+
+
+def test_resolve_demo_still_supports_localhost():
+    from resolver import resolve_demo
+    assert resolve_demo("im:hello@localhost") == f"http://localhost:{DEMO_PORT}/mcp/hello"

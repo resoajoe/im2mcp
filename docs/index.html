@@ -331,6 +331,75 @@ p code, li code {
 }
 .callout strong { color: var(--fg); }
 
+
+/* ── Real transcript ─────────────────────────────────────────────────── */
+.real-transcript {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.real-loading { color: var(--faint); }
+.real-meta {
+  font-size: 0.75rem;
+  color: var(--faint);
+  font-family: var(--mono);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+.real-msg {
+  max-width: 92%;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.real-msg.user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.real-msg.assistant {
+  align-self: flex-start;
+  background: var(--code-bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+}
+.real-tool {
+  align-self: flex-start;
+  max-width: 92%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  overflow: hidden;
+  font-size: 0.8rem;
+}
+.real-tool summary {
+  padding: 6px 12px;
+  cursor: pointer;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+.real-tool pre {
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  font-size: 0.74rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.real-note {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 /* ── Footer ──────────────────────────────────────────────────────────── */
 footer {
   border-top: 1px solid var(--border);
@@ -350,6 +419,7 @@ footer a { color: var(--muted); }
     <a class="nav-logo" href="#">im2mcp</a>
     <ul class="nav-links">
       <li><a href="#concept">Concept</a></li>
+      <li><a href="#real">Real conversation</a></li>
       <li><a href="#quickstart">Quick start</a></li>
       <li><a href="#integrate">Integrate</a></li>
       <li><a href="#playground">Playground</a></li>
@@ -389,25 +459,53 @@ footer a { color: var(--muted); }
     The <a href="https://modelcontextprotocol.io/specification" target="_blank" rel="noopener">Model Context Protocol</a>
     defines a standard way for AI agents to discover and call tools.</p>
 
-    <p>im2mcp proposes one tiny convention to connect them:</p>
+    <p>The convention is a naming pattern, not a guarantee that a host follows
+    it: real servers publish their own MCP URL. These are examples of the
+    shape; the demo allowlists <code>compare.ac</code> explicitly.</p>
 
     <table class="concept-table">
       <thead><tr><th>IM address</th><th>MCP endpoint</th></tr></thead>
       <tbody>
         <tr><td>im:hello@example.com</td><td>https://example.com/mcp/hello</td></tr>
-        <tr><td>im:assistant@api.example.net</td><td>https://api.example.net/mcp/assistant</td></tr>
         <tr><td>im:hello@localhost</td><td>http://localhost:8000/mcp/hello</td></tr>
+        <tr><td>im:hello@compare.ac</td><td>https://compare.ac/api/mcp</td></tr>
       </tbody>
     </table>
 
-    <p style="margin-top:16px">That's the entire invention. Everything else is standard MCP —
-    capability discovery, tool calling, and transport.</p>
+    <p style="margin-top:16px">The local-part (<code>hello</code>) is a name for
+    the conversation. It is <strong>not</strong> a discovery mechanism: real
+    servers publish their own MCP URL, so mapping a public IM host to that URL
+    is explicit configuration, not a guessed path. Everything else is standard
+    MCP — capability discovery, tool calling, and transport.</p>
 
     <div class="callout">
       <strong>Independent experiment.</strong> im2mcp is inspired by RFC 3860 but is not an
       official extension to the IM URI scheme or the MCP specification. It is not affiliated
       with the IETF, Anthropic, or any AI provider.
     </div>
+  </div>
+</section>
+
+<!-- ── Real conversation ─────────────────────────────────────────── -->
+<section id="real">
+  <div class="wrap">
+    <h2>A real conversation</h2>
+    <p>This is not a mockup. We pointed the resolver at
+    <code>im:hello@compare.ac</code>, connected to the public MCP server that
+    compare.ac publishes at <code>https://compare.ac/api/mcp</code>, discovered
+    its eight tools, and let a local Ollama model answer a question by calling
+    one of them. The transcript below is the recorded session.</p>
+
+    <div class="real-transcript" id="real-transcript" aria-live="polite">
+      <p class="real-loading">Loading transcript…</p>
+    </div>
+
+    <p class="real-note">The address <code>im:hello@compare.ac</code> maps to the
+    endpoint compare.ac publishes. The local-part <code>hello</code> is only a
+    label: public servers choose their own MCP paths, so the resolver does not
+    invent one. Adding a public host to the demo is a deliberate code change in
+    <code>resolver.py</code>, never arbitrary URL fetching. Messages and tool
+    arguments are sent to that third party.</p>
   </div>
 </section>
 
@@ -433,6 +531,10 @@ python server.py
 python client.py</pre>
 
     <p>Open <code>http://127.0.0.1:3000</code>, type <code>im:hello@localhost</code>, and press <strong>Connect</strong>.</p>
+    <p>Then try a real public server through the same convention:
+    <code>im:hello@compare.ac</code>. It is the one allowlisted public demo
+    endpoint; no other public host is reachable. Connecting sends your message
+    and generated tool arguments to that third-party server.</p>
 
     <h3>Configure the model</h3>
     <p>Set environment variables before starting <code>client.py</code>:</p>
@@ -508,7 +610,7 @@ if __name__ == "__main__":
 <pre>// Copy im2mcp.js into your project.
 // It's a plain ES module — no build step required.
 
-import { resolve, IMResolverError } from './im2mcp.js';
+import { resolve, resolveDemo, IMResolverError } from './im2mcp.js';
 
 try {
   const url = resolve('im:hello@localhost');
@@ -522,7 +624,11 @@ try {
 
 // Allow remote addresses (URL construction only — no connection made):
 const remote = resolve('im:assistant@api.example.com', { allowRemote: true });
-// → 'https://api.example.com/mcp/assistant'</pre>
+// → 'https://api.example.com/mcp/assistant'
+
+// The demo may resolve one explicit public endpoint:
+const demo = resolveDemo('im:hello@compare.ac');
+// → 'https://compare.ac/api/mcp'</pre>
       </div>
 
       <div class="tab-panel" id="tab-js-widget">
@@ -575,6 +681,11 @@ const remote = resolve('im:assistant@api.example.com', { allowRemote: true });
       <li>Your server is then reachable as <code>im:&lt;path&gt;@&lt;yourdomain&gt;</code>.</li>
       <li>Users connect from any im2mcp client by typing that address.</li>
     </ul>
+    <p>If your MCP URL differs from <code>https://&lt;domain&gt;/mcp/&lt;path&gt;</code>,
+    map the IM host to the exact MCP URL in <code>PUBLIC_DEMO_ENDPOINTS</code>
+    in <code>resolver.py</code>. The convention permits this explicit mapping;
+    it does not require every server to use the <code>/mcp/&lt;path&gt;</code>
+    layout.</p>
 
     <h3>3 — Link directly with an <code>im:</code> hyperlink</h3>
     <p>Once a user has registered im2mcp as their <code>im:</code> protocol handler,
@@ -595,14 +706,18 @@ const remote = resolve('im:assistant@api.example.com', { allowRemote: true });
     <h2>Playground</h2>
     <p>Customise the widget properties and see the result live.
        Connect to <code>im:hello@localhost</code> after starting
-       <code>server.py</code> and <code>client.py</code> locally.</p>
+       <code>server.py</code> and <code>client.py</code> locally. You can also
+       use the allowlisted public server <code>im:hello@compare.ac</code>.
+       The widget calls the local client API below; that backend must be
+       running. The transcript above is a recording, so this page does not
+       need the backend just to show it.</p>
 
     <div class="playground-grid">
 
       <div class="controls">
         <div class="field">
           <label>IM address</label>
-          <input id="pg-address" type="text" value="im:hello@localhost">
+          <input id="pg-address" type="text" value="im:hello@compare.ac">
         </div>
         <div class="field">
           <label>Client API URL</label>
@@ -656,6 +771,9 @@ const remote = resolve('im:assistant@api.example.com', { allowRemote: true });
 // ── im2mcp SDK — inlined so this file works with no other files ───────────────
 
 const DEMO_PORT = 8000;
+const PUBLIC_DEMO_ENDPOINTS = {
+  'compare.ac': 'https://compare.ac/api/mcp',
+};
 const IM_RE = /^im:([A-Za-z0-9][A-Za-z0-9_.\-]*[A-Za-z0-9]|[A-Za-z0-9])@([A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?)*)$/;
 
 class IMResolverError extends Error {
@@ -676,6 +794,19 @@ function resolve(address, { allowRemote = false } = {}) {
   return host === 'localhost'
     ? `http://${host}:${DEMO_PORT}/mcp/${local}`
     : `https://${host}/mcp/${local}`;
+}
+
+// Demo resolver: permits the explicit PUBLIC_DEMO_ENDPOINTS allowlist plus
+// localhost. The strict resolver stays the default.
+function resolveDemo(address) {
+  if (typeof address === 'string') {
+    const m = IM_RE.exec(address.trim());
+    if (m) {
+      const host = m[2].toLowerCase();
+      if (PUBLIC_DEMO_ENDPOINTS[host]) return PUBLIC_DEMO_ENDPOINTS[host];
+    }
+  }
+  return resolve(address);
 }
 
 const WIDGET_CSS = `
@@ -923,6 +1054,88 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     group.querySelector('#tab-' + btn.dataset.tab).classList.add('active');
   });
 });
+
+
+// ── Real transcript ───────────────────────────────────────────────────
+const REAL_TRANSCRIPT = {
+  "source": "Real session recorded 2026-12-02 against the public MCP server at https://compare.ac/api/mcp using im2mcp + local qwen2.5:7b. Not mock data.",
+  "address": "im:hello@compare.ac",
+  "mcp_url": "https://compare.ac/api/mcp",
+  "tools_discovered": [
+    "find_air_conditioners",
+    "get_air_conditioner",
+    "size_air_conditioner",
+    "find_space_heaters",
+    "find_air_purifiers",
+    "find_humidifiers",
+    "find_dehumidifiers",
+    "get_appliance"
+  ],
+  "turns": [
+    {
+      "user": "Find a window AC under $200 with about 5000 BTU.",
+      "tool_calls": [
+        {
+          "tool": "find_air_conditioners",
+          "arguments": {
+            "type": "window",
+            "max_price_usd": 200,
+            "min_btu": 4000
+          },
+          "result_excerpt": "{\"matched\":9,\"units\":[{\"name\":\"GE AWAS05BWF 5,000 BTU Window AC\",\"brand\":\"GE\",\"model_number\":\"AWAS05BWF\",\"type\":\"window unit\",\"cooling_btu\":5000,\"heats\":false,\"heating_btu\":null,\"price_usd\":159,\"store\":\"Abt Electronics\",\"price_checked\":\"202\u2026"
+        }
+      ],
+      "assistant": "I found several window air conditioners that meet your criteria of being under $200 with about 5000 BTU:\n\n1. **GE AWAS05BWF 5,000 BTU Window AC**\n   - Price: $159\n   - Store: Abt Electronics\n   - Efficiency: Not specified\n   - Voltage: 115 V\n   - Indoor Noise: 50 dB\n   - Installation: Self-fit, no pro needed\n   - [View Details](https://compare.ac/units/ge-mechanical-window-air-conditioner-5-000-btu-in-white-963370?utm_source=mcp&utm_medium=ai_tool)\n\n2. **LG LW5024 5,000 BTU Window AC**\n   - Price: $159\n   - Store: Electronic Express\n   - Efficiency: Not specified\n   - Voltage: 115 V\n   - Indoor Noise: 52 dB\n   - Installation: Self-fit, no pro needed\n   - [View Details](https://compare.ac/units/lg-5-000-btu-window-air-conditioner-607025?utm_source=mcp&utm_medium=ai_tool)\n\n3. **TCL H5W23W 5,000 BTU Window AC**\n   - Price: $159.97\n   - Store: Electronic Express\n   - Efficiency: Not specified\n   - Voltage: Not specified\n   - Indoor Noise: Not specified\n   - Installation: Self-fit, no pro needed\n   - [View Details](https://compare.ac/units/tcl-5-000-btu-window-air-conditioner-024440?utm_source=mcp&utm_medium=ai_tool)\n\n4. **Amana AMAP050EW 5,000 BTU Window AC**\n   - Price: $189.99\n   - Store: Sylvane\n   - Efficiency: Not specified\n   - Voltage: 115 V\n   - Indoor Noise: 50 dB\n   - Installation: Self-fit, no pro needed\n   - [View Details](https://compare.ac/units/amana-5-000-btu-window-air-conditioner-w-mechanical-controls-020072?utm_source=mcp&utm_medium=ai_tool)\n\n5. **Frigidaire FHWC054TE1 5,000 BTU Window AC**\n   - Price: $199\n   - Store: Sylvane\n   - Efficiency: Not specified\n   - Voltage: 115 V\n   - Indoor Noise: 52 dB\n   - Installation: Self-fit, no pro needed\n   - [View Details](https://compare.ac/units/frigidaire-5-000-btu-window-air-conditioner-285295?utm_source=mcp&utm_medium=ai_tool)\n\nAll of these units are self-installable and do not require professional installation. The Frigidaire model is currently at its lowest tracked price. You can view more details or compare these options on [this page](https://compare.ac/window-air-conditioners?utm_source=mcp&utm_medium=ai_tool)."
+    }
+  ]
+};
+
+function renderRealTranscript() {
+  const root = document.getElementById('real-transcript');
+  if (!root) return;
+  const data = REAL_TRANSCRIPT;
+  root.textContent = '';
+
+  const meta = document.createElement('div');
+  meta.className = 'real-meta';
+  meta.textContent = data.address + '  →  ' + data.mcp_url +
+    '  ·  ' + data.tools_discovered.length + ' tools discovered';
+  root.appendChild(meta);
+
+  for (const turn of data.turns) {
+    const u = document.createElement('div');
+    u.className = 'real-msg user';
+    u.textContent = turn.user;
+    root.appendChild(u);
+
+    for (const tc of turn.tool_calls) {
+      const details = document.createElement('details');
+      details.className = 'real-tool';
+      const summary = document.createElement('summary');
+      summary.textContent = 'tool: ' + tc.tool;
+      const pre = document.createElement('pre');
+      pre.textContent = 'args:   ' + JSON.stringify(tc.arguments, null, 2) +
+                        '\nresult: ' + tc.result_excerpt;
+      details.append(summary, pre);
+      root.appendChild(details);
+    }
+
+    const a = document.createElement('details');
+    a.className = 'real-tool';
+    const as = document.createElement('summary');
+    as.textContent = 'assistant reply';
+    const ap = document.createElement('pre');
+    ap.textContent = turn.assistant;
+    a.append(as, ap);
+    root.appendChild(a);
+  }
+
+  const src = document.createElement('div');
+  src.className = 'real-meta';
+  src.textContent = data.source;
+  root.appendChild(src);
+}
+renderRealTranscript();
 
 // ── Playground ───────────────────────────────────────────────────────
 let widget = null;

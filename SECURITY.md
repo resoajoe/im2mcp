@@ -10,7 +10,7 @@ production deployment.
 | Property | Implementation |
 |---|---|
 | Network binding | All services bind to `127.0.0.1` only. |
-| Allowed destinations | The client connects only to `localhost:8000`. Remote addresses are resolved to URLs but no outbound connections are made. |
+| Allowed destinations | Loopback only. `resolve_demo()` adds one explicitly configured public endpoint (`https://compare.ac/api/mcp`); `resolve()` remains loopback-only unless `allow_remote=True` is passed for URL-construction tests. |
 | Input validation | IM addresses are validated against a strict regex. Path traversal, null bytes, ports, query strings and unexpected characters are rejected. Consecutive dots in the local-part are caught by a secondary check. |
 | DNS rebinding | The client backend validates `Host` and `Origin` headers via Starlette's `TrustedHostMiddleware`. |
 | CORS | `http://127.0.0.1:3000`, `http://localhost:3000`, and `https://resoajoe.github.io` are accepted; all other origins are denied. `Vary: Origin` and `Access-Control-Allow-Private-Network: true` are set (the latter satisfies Chrome's Private Network Access requirement when the GitHub Pages demo calls the local backend). |
@@ -36,8 +36,12 @@ production deployment.
 - **Ollama model outputs are not sanitised** before display. They are
   rendered as plain text in the browser, so XSS is not possible, but
   misleading content is.
-- **No rate limiting.** A local attacker could exhaust resources by
-  sending rapid requests.
+- **One third-party connection.** The demo allowlists a single public MCP
+  server (`https://compare.ac/api/mcp`) so the convention can be shown
+  working across the internet. When you connect to it, your chat messages
+  and the tool arguments the model generates are sent to that third party.
+  Review its privacy policy before entering anything sensitive. No other
+  public host is reachable.
 - **Tool descriptions** from an MCP server could contain misleading
   content. Review the server you connect to before using it.
 

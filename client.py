@@ -9,7 +9,8 @@ Serves index.html and a small JSON API that:
 Security notes:
   - Binds to 127.0.0.1 only.
   - Origin and Host headers are validated to prevent DNS rebinding.
-  - Only localhost MCP connections are allowed (via resolver.py).
+  - Only loopback MCP connections are allowed by default; the demo adds one
+  explicitly allowlisted public endpoint (resolver.PUBLIC_DEMO_ENDPOINTS).
   - MCP tool descriptions and responses are treated as untrusted data.
   - Tool-call loops are limited to MAX_TOOL_ITERATIONS per turn.
   - Requests time out after REQUEST_TIMEOUT seconds.
@@ -36,7 +37,7 @@ from starlette.routing import Route
 
 import uvicorn
 
-from resolver import IMResolverError, resolve
+from resolver import IMResolverError, resolve_demo
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -231,7 +232,7 @@ async def api_connect(request: Request) -> JSONResponse:
         return _err("Missing 'address'.", origin=origin)
 
     try:
-        mcp_url = resolve(address)
+        mcp_url = resolve_demo(address)
     except IMResolverError as exc:
         return _err(str(exc), origin=origin)
 

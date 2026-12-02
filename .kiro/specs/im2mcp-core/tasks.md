@@ -26,6 +26,9 @@
 - [x] CORS preflight returned 400 because it shared a route with POST.
 - [x] Cross-site "simple" POSTs could change state; added origin and
       content-type guards before state changes.
+- [x] Allow one real public MCP endpoint via an explicit allowlist so the
+      convention can be demonstrated across the internet; keep all other
+      public hosts rejected. Capture a real session for the demo page.
 
 ## Next
 
