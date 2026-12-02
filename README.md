@@ -224,6 +224,20 @@ in-process and verifies tool discovery and execution over Streamable HTTP.
 
 ---
 
+## Built with Kiro
+
+This project was built with **Kiro CLI**. The resolver, server, chat client,
+browser SDK, demo site, tests, documentation, and security hardening were all
+written through Kiro CLI sessions, using more than one model along the way.
+Kiro's AI capabilities were central to the project, not incidental.
+
+Kiro artifacts live in [`.kiro/`](.kiro/). That directory's README explains
+the provenance honestly: the original development was conversational through
+the CLI, and the specs, steering docs and hooks in `.kiro/` were authored for
+the Kiroween 2026 submission rather than recovered from earlier work.
+
+---
+
 ## Security limitations
 
 - Binds to `127.0.0.1` only. Not suitable for networked or production use.

@@ -2,12 +2,21 @@
 
 This directory contains the Kiro artifacts for IM2MCP.
 
-## Provenance — read this first
+## How IM2MCP was built with Kiro
 
-IM2MCP was originally built and maintained through a Kiro CLI session. At the
-time this directory was prepared for the Kiroween 2026 submission,
-**no project-level `.kiro` artifacts existed** — no specs, steering documents,
-or hooks had been created, and none are recoverable from earlier work.
+IM2MCP was built entirely with **Kiro CLI**. The whole project — resolver,
+MCP server, chat client, browser SDK, demo site, tests, documentation, and
+the security hardening passes — was written through Kiro CLI sessions.
+Development spanned multiple sessions and model selections within Kiro; the
+Kiro client and workflow were constant, only the underlying model changed.
+
+## Provenance of the files in this directory
+
+At the time this directory was prepared for Kiroween 2026, **no project-level
+`.kiro` artifacts existed** — no specs, steering documents, or hooks had been
+created during development, and none are recoverable from earlier work. The
+original development was conversational with Kiro (vibe-style iteration
+through the CLI), not a formal spec-driven workflow.
 
 Accordingly, everything in this directory is **newly authored for the
 Kiroween submission**, based on the existing codebase and its documented
@@ -18,8 +27,7 @@ development of the application. No development history has been invented:
   the code and tests.
 - The steering documents capture the project's real conventions and security
   constraints, derived from the source and from `SECURITY.md`.
-- The hooks are practical automation that is useful for ongoing work on this
-  repository. They were written now, not recovered.
+- The hooks are practical automation for ongoing work in this repository.
+  They were written for this submission, not recovered.
 
-The application itself was developed with Kiro CLI, which is the Kiro client
-used for this entry.
+Kiro CLI is the Kiro client used for this entry.

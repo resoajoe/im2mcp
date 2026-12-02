@@ -1,7 +1,10 @@
 # Tasks — im2mcp-core
 
-> Newly authored for Kiroween 2026. Records the current state and the two
-> defects found and fixed while preparing the Kiroween submission.
+> Newly authored for Kiroween 2026. Records the current state and the defects
+> found and fixed while preparing the Kiroween submission.
+>
+> The application itself was built with Kiro CLI across multiple sessions and
+> models. These tasks were written retrospectively from the code and tests.
 
 ## Done
 
