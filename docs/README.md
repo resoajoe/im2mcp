@@ -21,3 +21,9 @@ local `client.py` to actually connect — it explains this inline.
 python3 -m http.server 8080 --directory docs
 open http://localhost:8080
 ```
+
+## A note from the author
+
+This idea was born at the Kiroween 2026 hackathon, built with Kiro and
+Amazon Ergo by Joe Cox (http://x.com/santabarbarajoe). If you find the
+concept useful, give it a star.
